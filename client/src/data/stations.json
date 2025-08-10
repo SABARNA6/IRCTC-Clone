@@ -1,0 +1,19 @@
+{
+  "stations": [
+    { "code": "NDLS", "name": "NEW DELHI", "city": "Delhi" },
+    { "code": "HWH", "name": "HOWRAH JN", "city": "Kolkata" },
+    { "code": "MMCT", "name": "MUMBAI CENTRAL", "city": "Mumbai" },
+    { "code": "MAS", "name": "CHENNAI CENTRAL", "city": "Chennai" },
+    { "code": "SBC", "name": "BANGALORE CITY", "city": "Bangalore" },
+    { "code": "HYB", "name": "HYDERABAD DECAN", "city": "Hyderabad" },
+    { "code": "PUNE", "name": "PUNE JN", "city": "Pune" },
+    { "code": "AGC", "name": "AGRA CANTT", "city": "Agra" },
+    { "code": "JP", "name": "JAIPUR", "city": "Jaipur" },
+    { "code": "LKO", "name": "LUCKNOW", "city": "Lucknow" },
+    { "code": "KLK", "name": "KALKA", "city": "Kalka" },
+    { "code": "DBG", "name": "DIBRUGARH", "city": "Dibrugarh" },
+    { "code": "VSKP", "name": "VISAKHAPATNAM", "city": "Visakhapatnam" },
+    { "code": "BBS", "name": "BHUBANESWAR", "city": "Bhubaneswar" },
+    { "code": "ERS", "name": "ERNAKULAM JN", "city": "Kochi" }
+  ]
+}

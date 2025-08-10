@@ -1,0 +1,64 @@
+{
+  "trains": [
+    {
+      "id": "12301",
+      "name": "12301 - Howrah Rajdhani Express",
+      "from": "NEW DELHI",
+      "to": "HOWRAH JN",
+      "departure": "16:55",
+      "arrival": "10:15+1",
+      "duration": "17h 20m",
+      "runsOn": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      "classes": {
+        "1A": { "available": 15, "price": 3450, "status": "Available" },
+        "2A": { "available": 2, "price": 2340, "status": "RAC 2" },
+        "3A": { "available": 0, "price": 1675, "status": "WL 15" },
+        "SL": { "available": 25, "price": 525, "status": "Available" }
+      }
+    },
+    {
+      "id": "12423",
+      "name": "12423 - Dibrugarh Rajdhani Express",
+      "from": "NEW DELHI",
+      "to": "DIBRUGARH",
+      "departure": "13:15",
+      "arrival": "17:30+1",
+      "duration": "28h 15m",
+      "runsOn": ["Tue", "Thu", "Sun"],
+      "classes": {
+        "1A": { "available": 8, "price": 5200, "status": "Available" },
+        "2A": { "available": 12, "price": 3560, "status": "Available" },
+        "3A": { "available": 18, "price": 2430, "status": "Available" }
+      }
+    },
+    {
+      "id": "12002",
+      "name": "12002 - New Delhi Shatabdi Express",
+      "from": "NEW DELHI",
+      "to": "KALKA",
+      "departure": "07:20",
+      "arrival": "12:00",
+      "duration": "4h 40m",
+      "runsOn": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      "classes": {
+        "CC": { "available": 30, "price": 845, "status": "Available" },
+        "EC": { "available": 5, "price": 1590, "status": "Available" }
+      }
+    },
+    {
+      "id": "12951",
+      "name": "12951 - Mumbai Rajdhani Express",
+      "from": "NEW DELHI",
+      "to": "MUMBAI CENTRAL",
+      "departure": "16:30",
+      "arrival": "08:35+1",
+      "duration": "16h 05m",
+      "runsOn": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      "classes": {
+        "1A": { "available": 0, "price": 4850, "status": "WL 8" },
+        "2A": { "available": 6, "price": 3240, "status": "Available" },
+        "3A": { "available": 22, "price": 2290, "status": "Available" }
+      }
+    }
+  ]
+}

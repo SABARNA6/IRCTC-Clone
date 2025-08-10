@@ -1,0 +1,164 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: hsl(0 0% 100%);
+  --foreground: hsl(210 25% 7.8431%);
+  --card: hsl(180 6.6667% 97.0588%);
+  --card-foreground: hsl(210 25% 7.8431%);
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(210 25% 7.8431%);
+  --primary: hsl(214 100% 25.8824%);
+  --primary-foreground: hsl(0 0% 100%);
+  --secondary: hsl(210 25% 7.8431%);
+  --secondary-foreground: hsl(0 0% 100%);
+  --muted: hsl(240 1.9608% 90%);
+  --muted-foreground: hsl(210 25% 7.8431%);
+  --accent: hsl(211.5789 51.3514% 92.7451%);
+  --accent-foreground: hsl(214 100% 25.8824%);
+  --destructive: hsl(356.3033 90.5579% 54.3137%);
+  --destructive-foreground: hsl(0 0% 100%);
+  --border: hsl(201.4286 30.4348% 90.9804%);
+  --input: hsl(200 23.0769% 97.4510%);
+  --ring: hsl(214 100% 25.8824%);
+  --irctc-blue: hsl(214 100% 25.8824%);
+  --irctc-blue-50: hsl(214 100% 96%);
+  --irctc-blue-100: hsl(214 100% 90%);
+  --irctc-blue-200: hsl(214 100% 80%);
+  --irctc-blue-300: hsl(214 100% 70%);
+  --irctc-blue-400: hsl(214 100% 60%);
+  --irctc-blue-500: hsl(214 95% 50%);
+  --irctc-blue-600: hsl(214 90% 45%);
+  --irctc-blue-700: hsl(214 85% 40%);
+  --irctc-blue-800: hsl(214 80% 35%);
+  --irctc-blue-900: hsl(214 100% 25.8824%);
+  --irctc-orange: hsl(14 100% 60%);
+  --irctc-orange-50: hsl(14 100% 96%);
+  --irctc-orange-100: hsl(14 100% 90%);
+  --irctc-orange-200: hsl(14 100% 80%);
+  --irctc-orange-300: hsl(14 100% 70%);
+  --irctc-orange-400: hsl(14 100% 65%);
+  --irctc-orange-500: hsl(22 100% 53%);
+  --irctc-orange-600: hsl(22 98% 50%);
+  --irctc-orange-700: hsl(22 90% 45%);
+  --irctc-orange-800: hsl(22 85% 40%);
+  --irctc-orange-900: hsl(14 100% 60%);
+  --font-sans: 'Inter', sans-serif;
+  --font-serif: Georgia, serif;
+  --font-mono: Menlo, monospace;
+  --radius: 1.3rem;
+}
+
+.dark {
+  --background: hsl(0 0% 0%);
+  --foreground: hsl(200 6.6667% 91.1765%);
+  --card: hsl(228 9.8039% 10%);
+  --card-foreground: hsl(0 0% 85.0980%);
+  --popover: hsl(0 0% 0%);
+  --popover-foreground: hsl(200 6.6667% 91.1765%);
+  --primary: hsl(214 100% 60%);
+  --primary-foreground: hsl(0 0% 100%);
+  --secondary: hsl(195.0000 15.3846% 94.9020%);
+  --secondary-foreground: hsl(210 25% 7.8431%);
+  --muted: hsl(0 0% 9.4118%);
+  --muted-foreground: hsl(210 3.3898% 46.2745%);
+  --accent: hsl(205.7143 70% 7.8431%);
+  --accent-foreground: hsl(214 100% 60%);
+  --destructive: hsl(356.3033 90.5579% 54.3137%);
+  --destructive-foreground: hsl(0 0% 100%);
+  --border: hsl(210 5.2632% 14.9020%);
+  --input: hsl(207.6923 27.6596% 18.4314%);
+  --ring: hsl(214 100% 60%);
+  --irctc-blue: hsl(214 100% 60%);
+  --irctc-orange: hsl(14 100% 65%);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+  }
+}
+
+@layer utilities {
+  .irctc-blue {
+    color: var(--irctc-blue);
+  }
+  
+  .bg-irctc-blue {
+    background-color: var(--irctc-blue);
+  }
+  
+  .border-irctc-blue {
+    border-color: var(--irctc-blue);
+  }
+  
+  .irctc-orange {
+    color: var(--irctc-orange);
+  }
+  
+  .bg-irctc-orange {
+    background-color: var(--irctc-orange);
+  }
+  
+  .border-irctc-orange {
+    border-color: var(--irctc-orange);
+  }
+
+  .irctc-blue-50 { color: var(--irctc-blue-50); }
+  .bg-irctc-blue-50 { background-color: var(--irctc-blue-50); }
+  .irctc-blue-100 { color: var(--irctc-blue-100); }
+  .bg-irctc-blue-100 { background-color: var(--irctc-blue-100); }
+  .irctc-blue-200 { color: var(--irctc-blue-200); }
+  .bg-irctc-blue-200 { background-color: var(--irctc-blue-200); }
+  .irctc-blue-300 { color: var(--irctc-blue-300); }
+  .bg-irctc-blue-300 { background-color: var(--irctc-blue-300); }
+  .irctc-blue-400 { color: var(--irctc-blue-400); }
+  .bg-irctc-blue-400 { background-color: var(--irctc-blue-400); }
+  .irctc-blue-500 { color: var(--irctc-blue-500); }
+  .bg-irctc-blue-500 { background-color: var(--irctc-blue-500); }
+  .irctc-blue-600 { color: var(--irctc-blue-600); }
+  .bg-irctc-blue-600 { background-color: var(--irctc-blue-600); }
+  .irctc-blue-700 { color: var(--irctc-blue-700); }
+  .bg-irctc-blue-700 { background-color: var(--irctc-blue-700); }
+  .irctc-blue-800 { color: var(--irctc-blue-800); }
+  .bg-irctc-blue-800 { background-color: var(--irctc-blue-800); }
+  .irctc-blue-900 { color: var(--irctc-blue-900); }
+  .bg-irctc-blue-900 { background-color: var(--irctc-blue-900); }
+
+  .irctc-orange-50 { color: var(--irctc-orange-50); }
+  .bg-irctc-orange-50 { background-color: var(--irctc-orange-50); }
+  .irctc-orange-100 { color: var(--irctc-orange-100); }
+  .bg-irctc-orange-100 { background-color: var(--irctc-orange-100); }
+  .irctc-orange-200 { color: var(--irctc-orange-200); }
+  .bg-irctc-orange-200 { background-color: var(--irctc-orange-200); }
+  .irctc-orange-300 { color: var(--irctc-orange-300); }
+  .bg-irctc-orange-300 { background-color: var(--irctc-orange-300); }
+  .irctc-orange-400 { color: var(--irctc-orange-400); }
+  .bg-irctc-orange-400 { background-color: var(--irctc-orange-400); }
+  .irctc-orange-500 { color: var(--irctc-orange-500); }
+  .bg-irctc-orange-500 { background-color: var(--irctc-orange-500); }
+  .irctc-orange-600 { color: var(--irctc-orange-600); }
+  .bg-irctc-orange-600 { background-color: var(--irctc-orange-600); }
+  .irctc-orange-700 { color: var(--irctc-orange-700); }
+  .bg-irctc-orange-700 { background-color: var(--irctc-orange-700); }
+  .irctc-orange-800 { color: var(--irctc-orange-800); }
+  .bg-irctc-orange-800 { background-color: var(--irctc-orange-800); }
+  .irctc-orange-900 { color: var(--irctc-orange-900); }
+  .bg-irctc-orange-900 { background-color: var(--irctc-orange-900); }
+
+  .hover\:bg-irctc-blue-700:hover { background-color: var(--irctc-blue-700); }
+  .hover\:bg-irctc-orange-700:hover { background-color: var(--irctc-orange-700); }
+  .hover\:text-irctc-orange-500:hover { color: var(--irctc-orange-500); }
+  .hover\:text-irctc-orange-400:hover { color: var(--irctc-orange-400); }
+  .hover\:border-irctc-blue-300:hover { border-color: var(--irctc-blue-300); }
+
+  .focus\:ring-irctc-blue-500:focus {
+    --tw-ring-color: var(--irctc-blue-500);
+  }
+}

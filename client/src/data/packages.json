@@ -1,0 +1,40 @@
+{
+  "packages": [
+    {
+      "id": "p1",
+      "name": "Maharajas' Express",
+      "description": "Experience royal luxury and comfort on India's most prestigious train journey.",
+      "image": "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?ixlib=rb-4.0.3&auto=format&fit=crop&w=400&h=250",
+      "price": 125000,
+      "duration": "7 days",
+      "type": "luxury"
+    },
+    {
+      "id": "p2", 
+      "name": "International Packages",
+      "description": "Best deals for Thailand, Dubai, Sri Lanka, Hong Kong and more destinations.",
+      "image": "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?ixlib=rb-4.0.3&auto=format&fit=crop&w=400&h=250",
+      "price": 85000,
+      "duration": "5-12 days",
+      "type": "international"
+    },
+    {
+      "id": "p3",
+      "name": "Domestic Air Packages", 
+      "description": "Discover India's spiritual and scenic destinations with our curated packages.",
+      "image": "https://images.unsplash.com/photo-1570168007204-dfb528c6958f?ixlib=rb-4.0.3&auto=format&fit=crop&w=400&h=250",
+      "price": 45000,
+      "duration": "3-7 days", 
+      "type": "domestic"
+    },
+    {
+      "id": "p4",
+      "name": "Bharat Gaurav Tourist Train",
+      "description": "Explore India's rich cultural heritage on theme-based circuits.",
+      "image": "https://images.unsplash.com/photo-1564507592333-c60657eea523?ixlib=rb-4.0.3&auto=format&fit=crop&w=400&h=250",
+      "price": 35000,
+      "duration": "5-20 days",
+      "type": "heritage"
+    }
+  ]
+}

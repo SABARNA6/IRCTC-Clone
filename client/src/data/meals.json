@@ -1,0 +1,57 @@
+{
+  "meals": {
+    "cooked": [
+      {
+        "id": "m1",
+        "name": "Veg Thali",
+        "description": "Rice, Dal, Sabzi, Roti, Pickle",
+        "price": 120,
+        "category": "cooked"
+      },
+      {
+        "id": "m2",
+        "name": "Non-Veg Thali", 
+        "description": "Rice, Dal, Chicken Curry, Roti",
+        "price": 150,
+        "category": "cooked"
+      },
+      {
+        "id": "m3",
+        "name": "Breakfast Combo",
+        "description": "Poha, Tea, Fruits",
+        "price": 80,
+        "category": "cooked"
+      }
+    ],
+    "shop": [
+      {
+        "id": "s1",
+        "name": "Masala Chai",
+        "description": "Hot tea with spices",
+        "price": 15,
+        "category": "shop"
+      },
+      {
+        "id": "s2",
+        "name": "Samosa (2 pcs)",
+        "description": "Crispy fried snack", 
+        "price": 25,
+        "category": "shop"
+      },
+      {
+        "id": "s3",
+        "name": "Mineral Water",
+        "description": "500ml bottle",
+        "price": 20,
+        "category": "shop"
+      },
+      {
+        "id": "s4",
+        "name": "Biscuits Pack",
+        "description": "Assorted biscuits",
+        "price": 30,
+        "category": "shop"
+      }
+    ]
+  }
+}
