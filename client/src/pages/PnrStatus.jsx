@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Search, MapPin, Calendar, Clock, Users, Train, RefreshCw } from 'lucide-react';
-import { getBookingByPnr } from '@/utils/storage';
+import { bookingApi } from '@/services/bookingApi';
 import { useToast } from '@/hooks/use-toast';
 
 const PnrStatus = () => {
@@ -15,7 +15,7 @@ const PnrStatus = () => {
   const [searched, setSearched] = useState(false);
   const { toast } = useToast();
 
-  const handleSearch = (e) => {
+  const handleSearch = async (e) => {
     e.preventDefault();
     
     if (!pnr || pnr.length !== 10) {
@@ -30,23 +30,63 @@ const PnrStatus = () => {
     setLoading(true);
     setSearched(true);
 
-    // Simulate API call delay
-    setTimeout(() => {
-      const foundBooking = getBookingByPnr(pnr);
-      setBooking(foundBooking);
+    try {
+      const bookingData = await bookingApi.getBookingByPnr(pnr);
+      
+      // Transform the booking data to match expected structure
+      const transformedBooking = {
+        pnr: bookingData.booking?.pnrNumber || bookingData.pnrNumber || pnr,
+        status: bookingData.booking?.bookingStatus || bookingData.bookingStatus || bookingData.status || 'Unknown',
+        trainName: bookingData.train?.trainName || bookingData.trainName || 'Unknown Train',
+        trainNumber: bookingData.train?.trainNumber || bookingData.trainNumber || 'N/A',
+        className: bookingData.class?.className || bookingData.className || 'Unknown Class',
+        classCode: bookingData.class?.classCode || bookingData.classCode || 'N/A',
+        journeyDate: bookingData.booking?.journeyDate || bookingData.journeyDate,
+        date: bookingData.booking?.journeyDate || bookingData.journeyDate || bookingData.date,
+        bookingDate: bookingData.booking?.bookingDate || bookingData.bookingDate,
+        bookedAt: bookingData.booking?.bookingDate || bookingData.bookingDate || bookingData.bookedAt,
+        totalAmount: bookingData.booking?.totalAmount || bookingData.totalAmount || 0,
+        totalPassengers: bookingData.booking?.totalPassengers || bookingData.totalPassengers || 0,
+        isTatkalBooking: bookingData.booking?.isTatkalBooking || bookingData.isTatkalBooking || false,
+        // Handle route information (will need to be fetched from stations)
+        from: bookingData.from || 'Unknown Origin',
+        to: bookingData.to || 'Unknown Destination',
+        // Handle fare information
+        fare: {
+          total: bookingData.booking?.totalAmount || bookingData.totalAmount || 0
+        },
+        // Handle passengers array - it might be nested or missing
+        passengers: bookingData.passengers || bookingData.booking?.passengers || [],
+        // Add any other fields that might be needed
+        ...bookingData
+      };
+      
+      console.log('Original booking data:', bookingData);
+      console.log('Transformed booking data:', transformedBooking);
+      
+      setBooking(transformedBooking);
       setLoading(false);
-
-      if (!foundBooking) {
+    } catch (error) {
+      setLoading(false);
+      if (error.message === 'PNR_NOT_FOUND') {
         toast({
           title: "PNR Not Found",
           description: "No booking found with this PNR number",
           variant: "destructive"
         });
+        setBooking(null);
+      } else {
+        toast({
+          title: "Error",
+          description: "Failed to fetch booking details. Please try again.",
+          variant: "destructive"
+        });
       }
-    }, 1500);
+    }
   };
 
   const getStatusColor = (status) => {
+    if (!status || typeof status !== 'string') return 'bg-gray-100 text-gray-800';
     if (status === 'Confirmed') return 'bg-green-100 text-green-800';
     if (status === 'Cancelled') return 'bg-red-100 text-red-800';
     if (status.includes('RAC')) return 'bg-yellow-100 text-yellow-800';
@@ -170,7 +210,9 @@ const PnrStatus = () => {
                         <Users className="h-5 w-5 text-irctc-blue-600" />
                         <div>
                           <p className="text-sm text-gray-600">Passengers</p>
-                          <p className="font-semibold">{booking.passengers.length} Passenger{booking.passengers.length > 1 ? 's' : ''}</p>
+                          <p className="font-semibold">
+                            {booking.passengers?.length || booking.totalPassengers || 0} Passenger{(booking.passengers?.length || booking.totalPassengers || 0) > 1 ? 's' : ''}
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -180,17 +222,24 @@ const PnrStatus = () => {
                   <div>
                     <h4 className="font-semibold text-gray-800 mb-3">Passenger Details</h4>
                     <div className="space-y-2">
-                      {booking.passengers.map((passenger, index) => (
-                        <div key={index} className="flex justify-between items-center bg-gray-50 rounded-lg p-3">
-                          <div>
-                            <p className="font-medium">{passenger.name}</p>
-                            <p className="text-sm text-gray-600">{passenger.age} years, {passenger.gender}</p>
+                      {booking.passengers && Array.isArray(booking.passengers) && booking.passengers.length > 0 ? (
+                        booking.passengers.map((passenger, index) => (
+                          <div key={index} className="flex justify-between items-center bg-gray-50 rounded-lg p-3">
+                            <div>
+                              <p className="font-medium">{passenger.name || 'Unknown Passenger'}</p>
+                              <p className="text-sm text-gray-600">{passenger.age || 'N/A'} years, {passenger.gender || 'N/A'}</p>
+                            </div>
+                            <Badge className={getStatusColor(booking.status)}>
+                              {booking.status}
+                            </Badge>
                           </div>
-                          <Badge className={getStatusColor(booking.status)}>
-                            {booking.status}
-                          </Badge>
+                        ))
+                      ) : (
+                        <div className="bg-gray-50 rounded-lg p-3 text-center text-gray-600">
+                          <p>Passenger details not available</p>
+                          <p className="text-sm">Total Passengers: {booking.totalPassengers || 0}</p>
                         </div>
-                      ))}
+                      )}
                     </div>
                   </div>
 
@@ -198,11 +247,13 @@ const PnrStatus = () => {
                   <div className="border-t pt-4 space-y-2 text-sm text-gray-600">
                     <div className="flex justify-between">
                       <span>Booking Date:</span>
-                      <span>{new Date(booking.bookedAt).toLocaleDateString('en-IN')}</span>
+                      <span>{new Date(booking.bookedAt || booking.bookingDate || new Date()).toLocaleDateString('en-IN')}</span>
                     </div>
                     <div className="flex justify-between">
                       <span>Total Fare:</span>
-                      <span className="font-semibold text-gray-800">₹{booking.fare.total.toLocaleString()}</span>
+                      <span className="font-semibold text-gray-800">
+                        ₹{(booking.fare?.total || booking.totalAmount || 0).toLocaleString()}
+                      </span>
                     </div>
                   </div>
 
@@ -212,8 +263,8 @@ const PnrStatus = () => {
                     <p className="text-irctc-blue-800 text-sm">
                       {booking.status === 'Confirmed' && 'Your booking is confirmed! Please arrive at the station at least 30 minutes before departure.'}
                       {booking.status === 'Cancelled' && 'This booking has been cancelled. Refund will be processed as per railway rules.'}
-                      {booking.status.includes('RAC') && 'You are on the RAC (Reservation Against Cancellation) list. You will get a confirmed berth if there are cancellations.'}
-                      {booking.status.includes('WL') && 'You are on the waiting list. Your ticket will be confirmed based on cancellations.'}
+                      {booking.status && booking.status.includes('RAC') && 'You are on the RAC (Reservation Against Cancellation) list. You will get a confirmed berth if there are cancellations.'}
+                      {booking.status && booking.status.includes('WL') && 'You are on the waiting list. Your ticket will be confirmed based on cancellations.'}
                     </p>
                   </div>
                 </div>

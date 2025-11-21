@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'wouter';
 import { Search, List, Train, Menu, X } from 'lucide-react';
 import { useState } from 'react';
+import {  useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 
 const Header = () => {
@@ -8,7 +9,7 @@ const Header = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { user, showLoginModal, showRegisterModal, logout } = useAuth();
 
-  const currentTime = new Date().toLocaleString('en-IN', {
+  const formatTime =()=> new Date().toLocaleString('en-IN', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -17,7 +18,12 @@ const Header = () => {
     second: '2-digit',
     hour12: false
   });
+  const [currentTime, setCurrentTime] = useState(() => formatTime());
 
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(formatTime()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   return (
     <header className="bg-irctc-blue-900 text-white shadow-lg">
       <div className="container mx-auto px-4">
@@ -52,15 +58,18 @@ const Header = () => {
                 </button>
               </>
             )}
-            <Link to="#" className="hover:text-irctc-orange-500 transition-colors">
-              CONTACT US
+            <Link to="/admin/login" className="hover:text-irctc-orange-500 transition-colors">
+              ADMIN
             </Link>
+            {/* <Link to="#" className="hover:text-irctc-orange-500 transition-colors">
+              CONTACT US
+            </Link> */}
           </div>
           <div className="flex items-center space-x-4">
             <span className="text-xs hidden md:block">{currentTime}</span>
-            <button className="text-sm border border-white px-2 py-1 rounded hover:bg-white hover:text-irctc-blue-900 transition-colors">
+            {/* <button className="text-sm border border-white px-2 py-1 rounded hover:bg-white hover:text-irctc-blue-900 transition-colors">
               हिंदी
-            </button>
+            </button> */}
           </div>
         </div>
 
@@ -83,10 +92,6 @@ const Header = () => {
             <Link to="/pnr" className="flex items-center space-x-2 hover:text-irctc-orange-500 transition-colors">
               <Search className="w-4 h-4" />
               <span>PNR STATUS</span>
-            </Link>
-            <Link to="#" className="flex items-center space-x-2 hover:text-irctc-orange-500 transition-colors">
-              <List className="w-4 h-4" />
-              <span>CHARTS / VACANCY</span>
             </Link>
           </div>
 

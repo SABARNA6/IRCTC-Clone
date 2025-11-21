@@ -20,7 +20,7 @@ const AuthModals = () => {
   const { toast } = useToast();
 
   const [loginData, setLoginData] = useState({
-    username: '',
+    email: '',
     password: '',
     remember: false
   });
@@ -36,10 +36,10 @@ const AuthModals = () => {
     agree: false
   });
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     
-    if (!loginData.username || !loginData.password) {
+    if (!loginData.email || !loginData.password) {
       toast({
         title: "Error",
         description: "Please fill all required fields",
@@ -48,25 +48,25 @@ const AuthModals = () => {
       return;
     }
 
-    const success = login(loginData.username, loginData.password);
+    const result = await login(loginData.email, loginData.password);
     
-    if (success) {
+    if (result.success) {
       toast({
         title: "Success", 
         description: "Login successful!",
       });
       hideModals();
-      setLoginData({ username: '', password: '', remember: false });
+      setLoginData({ email: '', password: '', remember: false });
     } else {
       toast({
         title: "Error",
-        description: "Invalid username or password",
+        description: result.error || "Login failed",
         variant: "destructive"
       });
     }
   };
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
     
     // Validation
@@ -89,10 +89,32 @@ const AuthModals = () => {
       return;
     }
 
-    if (registerData.password.length < 6) {
+    if (registerData.password.length < 8) {
       toast({
         title: "Error",
-        description: "Password must be at least 6 characters long",
+        description: "Password must be at least 8 characters long",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    // Validate Indian phone number format (10 digits starting with 6-9)
+    const phoneRegex = /^[6-9]\d{9}$/;
+    if (!phoneRegex.test(registerData.mobile)) {
+      toast({
+        title: "Error",
+        description: "Please enter a valid 10-digit Indian mobile number starting with 6-9",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    // Validate email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(registerData.email)) {
+      toast({
+        title: "Error",
+        description: "Please enter a valid email address",
         variant: "destructive"
       });
       return;
@@ -107,16 +129,17 @@ const AuthModals = () => {
       return;
     }
 
-    const success = register({
+    const result = await register({
       firstName: registerData.firstName,
       lastName: registerData.lastName,
       email: registerData.email,
-      mobile: registerData.mobile,
+      phoneNumber: registerData.mobile,
       username: registerData.username,
-      password: registerData.password
+      password: registerData.password,
+      confirmPassword: registerData.confirmPassword
     });
 
-    if (success) {
+    if (result.success) {
       toast({
         title: "Success",
         description: "Registration successful! You are now logged in.",
@@ -135,7 +158,7 @@ const AuthModals = () => {
     } else {
       toast({
         title: "Error",
-        description: "Username already exists. Please choose a different username.",
+        description: result.error || "Registration failed",
         variant: "destructive"
       });
     }
@@ -153,13 +176,13 @@ const AuthModals = () => {
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <Label className="block text-sm font-medium text-gray-700 mb-1">
-                Username *
+                Email *
               </Label>
               <Input
-                type="text"
-                placeholder="Enter username"
-                value={loginData.username}
-                onChange={(e) => setLoginData(prev => ({ ...prev, username: e.target.value }))}
+                type="email"
+                placeholder="Enter email"
+                value={loginData.email}
+                onChange={(e) => setLoginData(prev => ({ ...prev, email: e.target.value }))}
                 required
               />
             </div>
@@ -264,11 +287,19 @@ const AuthModals = () => {
               </Label>
               <Input
                 type="tel"
-                placeholder="Enter mobile number"
+                placeholder="10-digit mobile (e.g., 9876543210)"
                 value={registerData.mobile}
-                onChange={(e) => setRegisterData(prev => ({ ...prev, mobile: e.target.value }))}
+                onChange={(e) => {
+                  // Only allow numbers and limit to 10 digits
+                  const value = e.target.value.replace(/\D/g, '').slice(0, 10);
+                  setRegisterData(prev => ({ ...prev, mobile: value }));
+                }}
+                maxLength={10}
                 required
               />
+              <p className="text-xs text-gray-500 mt-1">
+                Indian mobile number starting with 6, 7, 8, or 9
+              </p>
             </div>
 
             <div>

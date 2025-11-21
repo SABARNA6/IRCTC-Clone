@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Filter, ArrowUpDown } from 'lucide-react';
 import TrainCard from '@/components/TrainCard';
-import trainsData from '@/data/trains.json';
 
 const SearchResults = () => {
   const [location] = useLocation();
@@ -12,6 +11,7 @@ const SearchResults = () => {
   const [searchData, setSearchData] = useState(null);
   const [sortBy, setSortBy] = useState('departure');
   const [showFilters, setShowFilters] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [filters, setFilters] = useState({
     trainType: 'all',
     departureTime: 'all',
@@ -22,54 +22,142 @@ const SearchResults = () => {
     const data = sessionStorage.getItem('searchData');
     if (data) {
       const parsed = JSON.parse(data);
+      // Lookup station IDs from names
+      lookupStationIds(parsed);
       setSearchData(parsed);
-      
-      // Filter trains based on search criteria
-      let filteredTrains = trainsData.trains;
-      
-      // Filter by route (simplified - in real app this would be more complex)
-      if (parsed.from && parsed.to) {
-        filteredTrains = filteredTrains.filter(train => {
-          return train.from.toLowerCase().includes(parsed.from.toLowerCase()) ||
-                 train.to.toLowerCase().includes(parsed.to.toLowerCase());
-        });
-      }
-      
-      // Filter by class if specified
-      if (parsed.class && parsed.class !== 'All Classes') {
-        filteredTrains = filteredTrains.filter(train => 
-          train.classes[parsed.class]
-        );
-      }
-      
-      // Filter by available berth if requested
-      if (parsed.availableBerth) {
-        filteredTrains = filteredTrains.filter(train =>
-          Object.values(train.classes).some(cls => cls.available > 0)
-        );
-      }
-      
-      setTrains(filteredTrains);
+      fetchTrains(parsed);
     }
   }, []);
+
+  const lookupStationIds = async (searchParams) => {
+    try {
+      const response = await fetch('/api/stations');
+      const { stations: allStations } = await response.json();
+
+      if (allStations && Array.isArray(allStations)) {
+        const normalize = (s = '') =>
+          String(s || '')
+            .toLowerCase()
+            .trim()
+            .replace(/\b(jn|junction)\b/g, '')   // remove jn/junction
+            .replace(/[^a-z0-9\s]/g, ' ')        // remove punctuation
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        const srcName = normalize(searchParams.from);
+        const dstName = normalize(searchParams.to);
+
+        const findStation = (name) => {
+          if (!name) return null;
+          // exact name/code match first
+          let found = allStations.find(s =>
+            (s.stationName && normalize(s.stationName) === name) ||
+            (s.stationCode && String(s.stationCode).toLowerCase() === name)
+          );
+          if (found) return found;
+          // partial includes match
+          found = allStations.find(s => normalize(s.stationName).includes(name) || (s.stationCode && String(s.stationCode).toLowerCase().includes(name)));
+          if (found) return found;
+          // last resort: startsWith
+          return allStations.find(s => normalize(s.stationName).startsWith(name));
+        };
+
+        const sourceStation = findStation(srcName);
+        const destStation = findStation(dstName);
+
+        const updatedSearchData = {
+          ...searchParams,
+          source_station_id: sourceStation?.stationID ?? null,
+          destination_station_id: destStation?.stationID ?? null
+        };
+
+        console.log('Updated searchData with station IDs:', updatedSearchData);
+        sessionStorage.setItem('searchData', JSON.stringify(updatedSearchData));
+        setSearchData(updatedSearchData);
+      }
+    } catch (error) {
+      console.error('Error looking up station IDs:', error);
+    }
+  };
+
+  const fetchTrains = async (searchParams) => {
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/trains/search?from=${encodeURIComponent(searchParams.from)}&to=${encodeURIComponent(searchParams.to)}&date=${encodeURIComponent(searchParams.date)}`);
+      const data = await response.json();
+      
+      if (response.ok) {
+        // Transform the API response to match the expected format
+        const transformedTrains = data.trains.map(train => ({
+          id: train.trainID || train.id,
+          name: train.trainName || train.name,
+          number: train.trainNumber || train.number,
+          from: train.departureStation?.stationName || train.fromStation?.name || train.from || 'N/A',
+          to: train.arrivalStation?.stationName || train.toStation?.name || train.to || 'N/A',
+          departure: train.departureStation?.departureTime || train.departure || train.departureTime || '00:00',
+          arrival: train.arrivalStation?.arrivalTime || train.arrival || train.arrivalTime || '00:00',
+          duration: train.duration || train.travelTime || '0h 0m',
+          runsOn: train.runsOn || train.operatingDays || [],
+          maxSpeed: train.maxSpeed || 0,
+          totalCoaches: train.totalCoaches || 0,
+          classes: train.classes ? train.classes.reduce((acc, cls) => ({
+            ...acc,
+            [cls.classCode]: {
+              available: cls.availableSeats,
+              price: parseFloat(cls.basePrice),
+              status: cls.status
+            }
+          }), {}) : {
+            // Default classes for database trains without class data
+            'SL': { available: 50, price: 500, status: 'available' },
+            '3A': { available: 30, price: 1200, status: 'available' },
+            '2A': { available: 20, price: 1800, status: 'available' },
+            '1A': { available: 10, price: 3000, status: 'available' }
+          }
+        }));
+        
+        setTrains(transformedTrains);
+      } else {
+        console.error('Failed to fetch trains:', data.error);
+        setTrains([]);
+      }
+    } catch (error) {
+      console.error('Error fetching trains:', error);
+      setTrains([]);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const sortTrains = (trainsList, sortType) => {
     const sorted = [...trainsList];
     
     switch (sortType) {
       case 'departure':
-        return sorted.sort((a, b) => a.departure.localeCompare(b.departure));
+        return sorted.sort((a, b) => {
+          const depA = a.departure || a.departureTime || '00:00';
+          const depB = b.departure || b.departureTime || '00:00';
+          return depA.localeCompare(depB);
+        });
       case 'duration':
         return sorted.sort((a, b) => {
           const getDurationMinutes = (duration) => {
+            if (!duration) return 0;
             const [hours, mins] = duration.split('h ');
-            return parseInt(hours) * 60 + parseInt(mins.replace('m', ''));
+            return parseInt(hours || 0) * 60 + parseInt((mins || '0').replace('m', ''));
           };
-          return getDurationMinutes(a.duration) - getDurationMinutes(b.duration);
+          const durA = a.duration || a.travelTime || '0h 0m';
+          const durB = b.duration || b.travelTime || '0h 0m';
+          return getDurationMinutes(durA) - getDurationMinutes(durB);
         });
       case 'price':
         return sorted.sort((a, b) => {
-          const getMinPrice = (train) => Math.min(...Object.values(train.classes).map(c => c.price));
+          const getMinPrice = (train) => {
+            if (train.classes && typeof train.classes === 'object') {
+              return Math.min(...Object.values(train.classes).map(c => c.price || 0));
+            }
+            return train.minPrice || 0;
+          };
           return getMinPrice(a) - getMinPrice(b);
         });
       default:
@@ -90,6 +178,15 @@ const SearchResults = () => {
         >
           Go to Home
         </Button>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="container mx-auto px-4 py-16 text-center">
+        <h2 className="text-2xl font-bold text-gray-800 mb-4">Searching trains...</h2>
+        <p className="text-gray-600">Please wait while we find the best options for you.</p>
       </div>
     );
   }
@@ -135,17 +232,17 @@ const SearchResults = () => {
           Available Trains ({filteredAndSortedTrains.length})
         </h2>
         <div className="flex space-x-4">
-          <Button
+          {/* <Button
             variant="outline"
             onClick={() => setShowFilters(!showFilters)}
             className="flex items-center gap-2"
           >
             <Filter className="w-4 h-4" />
             Filters
-          </Button>
-          <Select value={sortBy} onValueChange={setSortBy}>
-            <SelectTrigger className="w-48">
-              <ArrowUpDown className="w-4 h-4 mr-2" />
+          </Button> */}
+          <Select value={sortBy} onValueChange={setSortBy} className="bg-irctc-blue-100">
+            <SelectTrigger className="w-48 bg-irctc-orange-50">
+              <ArrowUpDown className="w-4 h-4 mr-2 " />
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -226,17 +323,33 @@ const SearchResults = () => {
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredAndSortedTrains.map((train) => (
-            <TrainCard key={train.id} train={train} />
-          ))}
+          {filteredAndSortedTrains.map((train) => {
+            // Format train data to include all necessary information
+            const formattedTrain = {
+              ...train,
+              id: train.trainID || train.id,
+              train_id: train.trainID || train.id,
+              number: train.trainNumber || train.number,
+              name: train.trainName || train.name,
+              from: train.departureStation?.stationName || searchData.from,
+              to: train.arrivalStation?.stationName || searchData.to,
+              departure: train.departureStation?.departureTime || train.departure,
+              arrival: train.arrivalStation?.arrivalTime || train.arrival,
+              departureStation: train.departureStation,
+              arrivalStation: train.arrivalStation
+            };
+            return (
+              <TrainCard key={formattedTrain.id} train={formattedTrain} searchData={searchData} />
+            );
+          })}
         </div>
       )}
 
       {/* Help Text */}
       <div className="mt-12 bg-irctc-blue-50 rounded-lg p-6 text-center">
-        <h3 className="font-semibold text-irctc-blue-900 mb-2">Need Help?</h3>
+        <h3 className="font-semibold text-irctc-blue-900 mb-2">NOTE !!!</h3>
         <p className="text-irctc-blue-700 text-sm">
-          Use our chatbot for quick assistance or call customer care at 14646
+            Data Resulted here is Mock Not the Real IRCTC Train Data
         </p>
       </div>
     </div>

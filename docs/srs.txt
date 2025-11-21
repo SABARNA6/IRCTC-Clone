@@ -1,0 +1,143 @@
+TrainTicketConnect — Software Requirements Specification (SRS)
+Version: 0.2
+Date: 2025-11-14
+
+Revision history
+- 0.1 (2025-11-14): Initial draft
+- 0.2 (2025-11-14): Expanded functional requirements, acceptance criteria, API details and testing notes
+
+1. Introduction
+1.1 Purpose
+This SRS defines the requirements for TrainTicketConnect — an end-to-end train search and ticket booking platform. It is intended for the development team, testers, product owners, and operations staff.
+
+1.2 Scope
+TrainTicketConnect is a web application consisting of a React/Vite frontend and a TypeScript/Express backend. It provides passenger-facing features (search, booking, account management), administrative functions, reporting, and integration points for payment and email services. The persistent data store is PostgreSQL, with schema tooling via Drizzle ORM.
+
+1.3 Intended audience
+- Product owner / stakeholders
+- Developers and architects
+- QA and testing engineers
+- Operations and DevOps
+
+2. Stakeholders and users
+- Guest users: can search trains and view schedules
+- Registered users: can book, view booking history and manage profile
+- Admins / Operators: manage trains, schedules, fares and run reports
+- Integrators: payment providers, email services
+
+3. Overall description
+3.1 User environment
+The primary user environment is modern desktop and mobile browsers. UI should be responsive and accessible.
+
+3.2 Assumptions and dependencies
+- PostgreSQL available for persistent storage
+- SMTP service (or API-based email provider) for notifications
+- Optional external payment provider for live payments (MVP can simulate)
+
+4. Functional requirements (detailed)
+Each requirement includes a short description and acceptance criteria.
+
+FR-001: User account lifecycle
+- Description: Users can register, verify email, login, logout, and request password reset.
+- Acceptance: Registration creates a user row; verification toggles `is_verified`; login returns session cookie or JWT.
+
+FR-002: Search
+- Description: Users search by origin, destination and date; results include schedules, duration, fare classes and available seats.
+- Acceptance: Search endpoint returns paginated results within acceptable latency; filters (class, max price) work correctly.
+
+FR-003: Schedule details
+- Description: Detailed schedule includes stops, departure & arrival times, seat availability, and fares per class.
+- Acceptance: GET schedule returns correct times and fare data matching DB.
+
+FR-004: Booking lifecycle
+- Description: Users create bookings with seat selection (class-level or per-seat), the system places a hold, accepts payment (or simulates), confirms booking and issues ticket.
+- Acceptance: Bookings transition `pending` -> `paid` on confirmation; seats are reserved and persisted; confirmation email is sent.
+
+FR-006: Booking management
+- Description: Users can view, cancel bookings. Cancellation follows policy (refund window, fees).
+- Acceptance: Cancel request updates booking and frees seats; refund workflow recorded.
+
+FR-007: Administrative operations
+- Description: Admins can create/update/delete trains, stations, routes, schedules, fares; view bookings and export reports.
+- Acceptance: Admin endpoints protected by RBAC; changes propagate to search results after consistency window.
+
+FR-008: Notifications
+- Description: Email notifications for verification, booking confirmations, cancellations, and reminders.
+- Acceptance: Emails queued and sent with proper templates; failures retried.
+
+FR-009: Reporting
+- Description: Admins generate aggregated booking and revenue reports for a date range.
+- Acceptance: Reports return accurate aggregates and are exportable (CSV/JSON).
+
+5. Data model summary
+Primary entities (see `docs/data-model.md` for full details): Users, Stations, Trains, Routes, Schedules, Fares, Bookings, Audit logs, (optional) Seat reservations. The DB is normalized for transactional safety; `jsonb` columns are used for flexible metadata and seat maps where appropriate.
+
+6. External interfaces and APIs
+6.1 REST API (versioned)
+- Auth
+	- POST /api/v1/auth/register
+	- POST /api/v1/auth/login
+	- POST /api/v1/auth/logout
+	- POST /api/v1/auth/forgot-password
+	- POST /api/v1/auth/reset-password
+- Search & Schedules
+	- GET /api/v1/search?origin=&destination=&date=&class=&page=&limit=
+	- GET /api/v1/schedules/:id
+- Booking
+	- POST /api/v1/bookings  (create hold)  {scheduleId,seats,class,paymentIntent?}
+	- POST /api/v1/bookings/:id/confirm  (payment provider callback)
+	- GET /api/v1/bookings/:id
+	- POST /api/v1/bookings/:id/cancel
+- Admin
+	- CRUD /api/v1/admin/trains, /schedules, /fares, /stations
+	- GET /api/v1/admin/reports?from=&to=&format=
+- Webhooks
+	- POST /api/v1/webhooks/payment
+
+6.2 Authentication & Security
+- Session-based auth via `express-session` with secure cookie settings for web UI
+- JWT tokens for API clients (short expiry + refresh as needed)
+- RBAC: `user`, `admin` roles enforced on endpoints
+
+7. Non-functional requirements
+- Performance: Search response median under 500ms for typical queries. Booking flow (hold/confirm) completes within 2–5 seconds under normal load.
+- Reliability: Booking operations must be ACID — avoid overbooking via DB transactions/locking.
+- Availability: Target 99.5% uptime; scheduled maintenance windows documented.
+- Security: Store passwords hashed (bcrypt), secrets in environment variables, TLS for all production traffic.
+- Scalability: Support horizontal scaling for API servers and CDN-backed frontend.
+
+8. Quality attributes and constraints
+- Maintainability: TypeScript across backend and frontend, typed DB access via Drizzle.
+- Observability: Structured logging, request traces, metrics for booking success/failure.
+
+9. Acceptance criteria and test cases (high-level)
+- AC-1: A registered user can complete full booking (search -> hold -> confirm -> receive confirmation email) in a simulated payment environment.
+- AC-2: Admin creates a schedule and it appears in search within 60s.
+- AC-3: Concurrent holds do not result in overbooking (stress-tested).
+
+10. Testing strategy
+- Unit tests: business logic, price calculation, seat allocation
+- Integration tests: auth, search, booking endpoints using test DB (`npm run db:test`)
+- E2E tests: booking flow with headless browser (Playwright) for critical path
+- Load tests: search and concurrent booking simulation (k6 / Artillery)
+
+11. Deployment and operations
+- Environments: development, staging, production
+- CI checks: lint, type-check (`npm run check`), unit tests, integration tests
+- DB migrations: `drizzle-kit` scripts (`npm run db:generate`, `npm run db:migrate`, `npm run db:push`)
+- Secrets: provided via environment variables or managed secret store
+
+12. Traceability
+Map major features to requirements and tests in a Requirements Traceability Matrix (recommended file: `docs/requirements-traceability.md`).
+
+13. Open issues and future enhancements
+- Real payment provider integration and refund flows
+- Per-seat real-time selection and concurrency controls using websockets
+- Reports and analytics pipeline (ETL to reporting DB)
+
+14. Appendices
+- Glossary: API, JWT, DB, NFR, FR
+- References: `docs/data-model.md`, `docs/architecture.md`, `drizzle.config.ts`, `shared/schema.ts`, `server/` controllers and services
+
+End of SRS (v0.2)
+

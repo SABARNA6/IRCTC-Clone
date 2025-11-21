@@ -24,11 +24,11 @@ const Footer = () => {
                   Booking History
                 </Link>
               </li>
-              <li>
+              {/* <li>
                 <Link to="#" className="hover:text-irctc-orange-400 transition-colors">
                   Refund Status
                 </Link>
-              </li>
+              </li> */}
             </ul>
           </div>
           
@@ -40,7 +40,7 @@ const Footer = () => {
                   Train Booking
                 </Link>
               </li>
-              <li>
+              {/* <li>
                 <Link to="#" className="hover:text-irctc-orange-400 transition-colors">
                   Flight Booking
                 </Link>
@@ -54,11 +54,11 @@ const Footer = () => {
                 <Link to="/packages" className="hover:text-irctc-orange-400 transition-colors">
                   Holiday Packages
                 </Link>
-              </li>
+              </li> */}
             </ul>
           </div>
           
-          <div>
+          {/* <div>
             <h3 className="text-lg font-semibold mb-4">Support</h3>
             <ul className="space-y-2 text-sm">
               <li>
@@ -82,21 +82,45 @@ const Footer = () => {
                 </Link>
               </li>
             </ul>
-          </div>
+          </div> */}
           
           <div>
             <h3 className="text-lg font-semibold mb-4">Connect With Us</h3>
             <div className="flex space-x-4 mb-4">
-              <a href="#" className="text-white hover:text-irctc-orange-400 transition-colors">
+              <a
+                href="https://www.facebook.com/IRCTCofficial/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="IRCTC on Facebook"
+                className="text-white hover:text-irctc-orange-400 transition-colors"
+              >
                 <Facebook className="w-5 h-5" />
               </a>
-              <a href="#" className="text-white hover:text-irctc-orange-400 transition-colors">
+              <a
+                href="https://twitter.com/IRCTCofficial"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="IRCTC on Twitter"
+                className="text-white hover:text-irctc-orange-400 transition-colors"
+              >
                 <Twitter className="w-5 h-5" />
               </a>
-              <a href="#" className="text-white hover:text-irctc-orange-400 transition-colors">
+              <a
+                href="https://instagram.com/irctc.official?igshid=yyg5byow704l"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="IRCTC on Instagram"
+                className="text-white hover:text-irctc-orange-400 transition-colors"
+              >
                 <Instagram className="w-5 h-5" />
               </a>
-              <a href="#" className="text-white hover:text-irctc-orange-400 transition-colors">
+              <a
+                href="https://www.youtube.com/c/IRCTCOFFICIAL"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="IRCTC on YouTube"
+                className="text-white hover:text-irctc-orange-400 transition-colors"
+              >
                 <Youtube className="w-5 h-5" />
               </a>
             </div>
@@ -106,7 +130,7 @@ const Footer = () => {
         
         <div className="border-t border-irctc-blue-700 mt-8 pt-8 text-center text-sm">
           <p>&copy; 2025 - www.irctc.co.in. All Rights Reserved</p>
-          <p className="mt-2">Designed and Hosted by CRIS</p>
+          <p className="mt-2">Designed as a clone BY Team C22</p>
         </div>
       </div>
     </footer>

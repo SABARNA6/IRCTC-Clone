@@ -1,73 +1,77 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-import { saveUser, getUsers, generateUserId } from '@/utils/storage';
+import { authApi } from '@/services/authApi';
 
-const AuthContext = createContext();
+const AuthContext = createContext(null);
 
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-};
-
-export const AuthProvider = ({ children }) => {
+// Create the AuthProvider component
+const AuthProvider = ({ children }) => {
+  console.log('AuthProvider mounted');
   const [user, setUser] = useState(null);
   const [showLogin, setShowLogin] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    console.log('AuthProvider useEffect running');
     // Check if user is logged in on app start
-    const savedUser = localStorage.getItem('irctc_user');
-    if (savedUser) {
-      try {
-        setUser(JSON.parse(savedUser));
-      } catch (error) {
-        localStorage.removeItem('irctc_user');
+    try {
+      const storedUser = authApi.getStoredUser();
+      if (storedUser && authApi.isAuthenticated()) {
+        setUser(storedUser);
+        console.log('User restored from storage:', storedUser);
       }
+    } catch (error) {
+      console.error('Error restoring user from storage:', error);
     }
   }, []);
 
-  const login = (username, password) => {
-    const users = getUsers();
-    const foundUser = users.find(u => u.username === username && u.password === password);
-    
-    if (foundUser) {
-      setUser(foundUser);
-      localStorage.setItem('irctc_user', JSON.stringify(foundUser));
-      return true;
+  const login = async (email, password) => {
+    try {
+      setLoading(true);
+      const credentials = { email, password };
+      const response = await authApi.login(credentials);
+      
+      if (response.user && response.sessionId) {
+        setUser(response.user);
+        return { success: true };
+      }
+      return { success: false, error: 'Invalid response format' };
+    } catch (error) {
+      console.error('Login failed:', error);
+      return { 
+        success: false, 
+        error: error.message || 'Login failed. Please try again.' 
+      };
+    } finally {
+      setLoading(false);
     }
-    return false;
   };
 
-  const register = (userData) => {
-    const users = getUsers();
-    
-    // Check if username already exists
-    if (users.some(u => u.username === userData.username)) {
-      return false;
+  const register = async (userData) => {
+    try {
+      setLoading(true);
+      const response = await authApi.register(userData);
+      
+      if (response.user) {
+        // For registration, we might not automatically log them in
+        // Just return success for now
+        return { success: true };
+      }
+      return { success: false, error: 'Registration failed' };
+    } catch (error) {
+      console.error('Registration failed:', error);
+      return { 
+        success: false, 
+        error: error.message || 'Registration failed. Please try again.' 
+      };
+    } finally {
+      setLoading(false);
     }
-
-    // Check if email already exists
-    if (users.some(u => u.email === userData.email)) {
-      return false;
-    }
-
-    const newUser = {
-      id: generateUserId(),
-      ...userData,
-      createdAt: new Date().toISOString()
-    };
-
-    saveUser(newUser);
-    setUser(newUser);
-    localStorage.setItem('irctc_user', JSON.stringify(newUser));
-    return true;
   };
 
   const logout = () => {
+    authApi.logout();
     setUser(null);
-    localStorage.removeItem('irctc_user');
   };
 
   const showLoginModal = () => {
@@ -90,11 +94,13 @@ export const AuthProvider = ({ children }) => {
     login,
     register,
     logout,
+    loading,
     showLogin,
     showRegister,
     showLoginModal,
     showRegisterModal,
-    hideModals
+    hideModals,
+    isAuthenticated: authApi.isAuthenticated
   };
 
   return (
@@ -103,3 +109,16 @@ export const AuthProvider = ({ children }) => {
     </AuthContext.Provider>
   );
 };
+
+// Create the useAuth hook
+const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) {
+    console.error('useAuth called outside of AuthProvider');
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};
+
+// Export both
+export { AuthProvider, useAuth };

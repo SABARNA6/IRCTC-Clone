@@ -138,33 +138,7 @@ const SearchForm = () => {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-4 text-sm">
-                <div className="flex items-center space-x-2">
-                  <Checkbox 
-                    id="pwd"
-                    checked={searchData.pwdConcession}
-                    onCheckedChange={(checked) => setSearchData(prev => ({ ...prev, pwdConcession: checked }))}
-                  />
-                  <Label htmlFor="pwd">Person With Disability Concession</Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Checkbox 
-                    id="flexible"
-                    checked={searchData.flexibleDate}
-                    onCheckedChange={(checked) => setSearchData(prev => ({ ...prev, flexibleDate: checked }))}
-                  />
-                  <Label htmlFor="flexible">Flexible With Date</Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <Checkbox 
-                    id="available"
-                    checked={searchData.availableBerth}
-                    onCheckedChange={(checked) => setSearchData(prev => ({ ...prev, availableBerth: checked }))}
-                  />
-                  <Label htmlFor="available">Train with Available Berth</Label>
-                </div>
-              </div>
-
+              
               <Button 
                 type="submit"
                 className="w-full bg-irctc-orange-600 hover:bg-irctc-orange-700 text-white font-semibold py-4 h-auto text-base shadow-lg transition-all duration-300 hover:scale-[1.02]"
