@@ -54,6 +54,7 @@ export class EmailService {
       });
     }
   }
+  //ahqdenxlswhuzcyn
 
   // Method to switch to production email mode dynamically
   enableProductionMode(): void {
@@ -837,6 +838,233 @@ export class EmailService {
       return true;
     } catch (error) {
       console.error('❌ Error sending waitlist confirmation email:', error);
+      return false;
+    }
+  }
+
+  // Send payment confirmation email
+  async sendPaymentConfirmation(emailData: BookingEmailData): Promise<boolean> {
+    try {
+      const { booking, train, sourceStation, destinationStation, passengers, userEmail } = emailData;
+      
+      const subject = `💳✅ Payment Confirmed - PNR ${booking.pnrNumber}`;
+      const htmlContent = `
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <style>
+        .container { max-width: 600px; margin: 0 auto; font-family: Arial, sans-serif; }
+        .header { background: linear-gradient(135deg, #28a745, #20c997); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
+        .content { padding: 30px; background: #f8f9fa; }
+        .payment-success { background: #d4edda; border: 1px solid #c3e6cb; color: #155724; padding: 20px; border-radius: 8px; margin-bottom: 25px; text-align: center; }
+        .booking-details { background: white; padding: 20px; margin: 15px 0; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .detail-row { display: flex; justify-content: space-between; margin-bottom: 10px; }
+        .label { font-weight: bold; color: #495057; }
+        .value { color: #212529; }
+        .passengers-list { background: #e9ecef; padding: 15px; border-radius: 5px; margin-top: 15px; }
+        .passenger { background: white; padding: 10px; margin-bottom: 8px; border-radius: 4px; border-left: 4px solid #28a745; }
+        .footer { text-align: center; padding: 25px; color: #6c757d; font-size: 14px; border-top: 1px solid #dee2e6; }
+        .cta-button { display: inline-block; background: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; margin-top: 15px; }
+        .amount { font-size: 24px; font-weight: bold; color: #28a745; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>💳 Payment Successful!</h1>
+            <p>Your booking payment has been processed successfully</p>
+        </div>
+        
+        <div class="content">
+            <div class="payment-success">
+                <h2>✅ Payment Confirmed</h2>
+                <p class="amount">₹${booking.totalAmount}</p>
+                <p>Transaction completed successfully</p>
+            </div>
+            
+            <div class="booking-details">
+                <h3>🎫 Booking Confirmation</h3>
+                <div class="detail-row"><span class="label">PNR Number:</span><span class="value">${booking.pnrNumber}</span></div>
+                <div class="detail-row"><span class="label">Train:</span><span class="value">${train.trainNumber} - ${train.trainName}</span></div>
+                <div class="detail-row"><span class="label">Journey:</span><span class="value">${sourceStation.stationName} → ${destinationStation.stationName}</span></div>
+                <div class="detail-row"><span class="label">Date:</span><span class="value">${new Date(booking.journeyDate).toLocaleDateString()}</span></div>
+                <div class="detail-row"><span class="label">Class:</span><span class="value">${booking.className || 'N/A'}</span></div>
+                <div class="detail-row"><span class="label">Booking Date:</span><span class="value">${new Date(booking.bookingDate).toLocaleDateString()}</span></div>
+            </div>
+            
+            <div class="passengers-list">
+                <h4>👥 Passenger Details</h4>
+                ${passengers.map(p => `
+                    <div class="passenger">
+                        <strong>${p.name}</strong> (${p.age}yrs, ${p.gender})
+                        ${p.seatNumber ? `<br>Seat: ${p.seatNumber} ${p.coachDesignation || ''}` : '<br>Seat: Will be allocated soon'}
+                        <br>Status: <span style="color: #28a745; font-weight: bold;">${p.currentStatus || 'Confirmed'}</span>
+                    </div>
+                `).join('')}
+            </div>
+            
+            <div style="background: #fff3cd; border: 1px solid #ffeeba; color: #856404; padding: 15px; border-radius: 8px; margin-top: 20px;">
+                <h4>📱 Next Steps:</h4>
+                <ul style="margin: 10px 0; padding-left: 20px;">
+                    <li>Save this email for your records</li>
+                    <li>Carry a valid photo ID during travel</li>
+                    <li>Arrive at the station 30 minutes before departure</li>
+                    <li>Your ticket is confirmed and ready for travel</li>
+                </ul>
+            </div>
+            
+            <div style="text-align: center; margin-top: 20px;">
+                <a href="#" class="cta-button">View Full Ticket</a>
+            </div>
+        </div>
+        
+        <div class="footer">
+            <p>Thank you for choosing TrainTicketConnect!</p>
+            <p>📧 This is an automated message. Please do not reply to this email.</p>
+            <p>🌐 Visit our website for support and updates</p>
+        </div>
+    </div>
+</body>
+</html>`;
+      
+      // Send email using transporter
+      const actualRecipient = this.overrideRecipient || userEmail;
+      
+      const mailOptions = {
+        from: process.env.SMTP_USER || 'sabarnakrish@gmail.com',
+        to: actualRecipient,
+        subject,
+        html: htmlContent
+      };
+
+      if (this.isDevelopment) {
+        console.log(`📧 [DEVELOPMENT] Payment Confirmation Email:`);
+        console.log(`📧 To: ${actualRecipient}`);
+        console.log(`📧 Subject: ${subject}`);
+        console.log(`📧 Content: Payment confirmation for PNR ${booking.pnrNumber}`);
+        return true;
+      }
+
+      await this.transporter.sendMail(mailOptions);
+      return true;
+    } catch (error) {
+      console.error('Error sending payment confirmation email:', error);
+      return false;
+    }
+  }
+  
+  // Send payment failure email
+  async sendPaymentFailure(failureData: {
+    booking: { pnrNumber: string; totalAmount: number };
+    train: { trainName: string; trainNumber: string };
+    userEmail: string;
+    transactionID: string;
+    failureReason: string;
+  }): Promise<boolean> {
+    try {
+      const { booking, train, userEmail, transactionID, failureReason } = failureData;
+      
+      const subject = `💳❌ Payment Failed - PNR ${booking.pnrNumber}`;
+      const htmlContent = `
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <style>
+        .container { max-width: 600px; margin: 0 auto; font-family: Arial, sans-serif; }
+        .header { background: linear-gradient(135deg, #dc3545, #c82333); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
+        .content { padding: 30px; background: #f8f9fa; }
+        .payment-failed { background: #f8d7da; border: 1px solid #f5c6cb; color: #721c24; padding: 20px; border-radius: 8px; margin-bottom: 25px; text-align: center; }
+        .booking-details { background: white; padding: 20px; margin: 15px 0; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .detail-row { display: flex; justify-content: space-between; margin-bottom: 10px; }
+        .label { font-weight: bold; color: #495057; }
+        .value { color: #212529; }
+        .footer { text-align: center; padding: 25px; color: #6c757d; font-size: 14px; border-top: 1px solid #dee2e6; }
+        .cta-button { display: inline-block; background: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; margin-top: 15px; }
+        .retry-section { background: #d1ecf1; border: 1px solid #bee5eb; color: #0c5460; padding: 20px; border-radius: 8px; margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>💳 Payment Failed</h1>
+            <p>We encountered an issue processing your payment</p>
+        </div>
+        
+        <div class="content">
+            <div class="payment-failed">
+                <h2>❌ Payment Unsuccessful</h2>
+                <p><strong>Amount:</strong> ₹${booking.totalAmount}</p>
+                <p><strong>Reason:</strong> ${failureReason}</p>
+                <p><strong>Transaction ID:</strong> ${transactionID}</p>
+            </div>
+            
+            <div class="booking-details">
+                <h3>📋 Booking Details</h3>
+                <div class="detail-row"><span class="label">PNR Number:</span><span class="value">${booking.pnrNumber}</span></div>
+                <div class="detail-row"><span class="label">Train:</span><span class="value">${train.trainNumber} - ${train.trainName}</span></div>
+                <div class="detail-row"><span class="label">Amount:</span><span class="value">₹${booking.totalAmount}</span></div>
+                <div class="detail-row"><span class="label">Status:</span><span class="value" style="color: #dc3545;">Payment Failed</span></div>
+            </div>
+            
+            <div class="retry-section">
+                <h4>🔄 What happens next?</h4>
+                <ul style="margin: 10px 0; padding-left: 20px;">
+                    <li>Your booking is currently on hold</li>
+                    <li>You can retry payment within 30 minutes</li>
+                    <li>Check your payment method and try again</li>
+                    <li>Contact your bank if the issue persists</li>
+                    <li>Seats will be released if payment is not completed</li>
+                </ul>
+                
+                <div style="text-align: center; margin-top: 15px;">
+                    <a href="#" class="cta-button">Retry Payment</a>
+                </div>
+            </div>
+            
+            <div style="background: #fff3cd; border: 1px solid #ffeeba; color: #856404; padding: 15px; border-radius: 8px; margin-top: 20px;">
+                <h4>💡 Common solutions:</h4>
+                <ul style="margin: 10px 0; padding-left: 20px;">
+                    <li>Check if you have sufficient balance</li>
+                    <li>Verify your card details are correct</li>
+                    <li>Try a different payment method</li>
+                    <li>Contact customer support if needed</li>
+                </ul>
+            </div>
+        </div>
+        
+        <div class="footer">
+            <p>Need help? Contact our support team</p>
+            <p>📧 This is an automated message. Please do not reply to this email.</p>
+            <p>🌐 Visit our website for support and updates</p>
+        </div>
+    </div>
+</body>
+</html>`;
+      
+      // Send email using transporter
+      const actualRecipient = this.overrideRecipient || userEmail;
+      
+      const mailOptions = {
+        from: process.env.SMTP_USER || 'sabarnakrish@gmail.com',
+        to: actualRecipient,
+        subject,
+        html: htmlContent
+      };
+
+      if (this.isDevelopment) {
+        console.log(`📧 [DEVELOPMENT] Payment Failure Email:`);
+        console.log(`📧 To: ${actualRecipient}`);
+        console.log(`📧 Subject: ${subject}`);
+        console.log(`📧 Content: Payment failure for PNR ${booking.pnrNumber}`);
+        return true;
+      }
+
+      await this.transporter.sendMail(mailOptions);
+      return true;
+    } catch (error) {
+      console.error('Error sending payment failure email:', error);
       return false;
     }
   }

@@ -112,6 +112,76 @@ class AdminApiService {
           _timestamp: timestamp
         };
       
+      case '/booking-status-distribution':
+        return {
+          statusDistribution: [
+            { status: 'Confirmed', count: 245, percentage: 65.2 },
+            { status: 'Waitlisted', count: 78, percentage: 20.8 },
+            { status: 'RAC', count: 35, percentage: 9.3 },
+            { status: 'Cancelled', count: 17, percentage: 4.7 }
+          ],
+          classDistribution: [
+            { class_code: 'SL', class_name: 'Sleeper', bookings: 120, revenue: 48000 },
+            { class_code: '3A', class_name: 'AC 3-Tier', bookings: 85, revenue: 102000 },
+            { class_code: '2A', class_name: 'AC 2-Tier', bookings: 45, revenue: 81000 },
+            { class_code: '1A', class_name: 'AC First Class', bookings: 25, revenue: 62500 }
+          ],
+          hourlyPattern: [
+            { hour: 6, bookings: 12, confirmed: 8, waitlisted: 3, rac: 1, cancelled: 0 },
+            { hour: 9, bookings: 25, confirmed: 18, waitlisted: 5, rac: 1, cancelled: 1 },
+            { hour: 12, bookings: 35, confirmed: 25, waitlisted: 8, rac: 2, cancelled: 0 },
+            { hour: 15, bookings: 28, confirmed: 20, waitlisted: 6, rac: 1, cancelled: 1 },
+            { hour: 18, bookings: 42, confirmed: 30, waitlisted: 9, rac: 2, cancelled: 1 },
+            { hour: 21, bookings: 18, confirmed: 12, waitlisted: 4, rac: 1, cancelled: 1 }
+          ],
+          quotaDistribution: [
+            { quota_type: 'General', current_status: 'Confirmed', count: 180 },
+            { quota_type: 'General', current_status: 'Waitlisted', count: 45 },
+            { quota_type: 'Ladies', current_status: 'Confirmed', count: 35 },
+            { quota_type: 'Ladies', current_status: 'Waitlisted', count: 12 },
+            { quota_type: 'Senior Citizen', current_status: 'Confirmed', count: 20 },
+            { quota_type: 'Defence', current_status: 'Confirmed', count: 8 }
+          ],
+          _fallback: true
+        };
+      
+      case '/booking-conversion-funnel':
+        return {
+          funnelData: [
+            { stage: 'Search Initiated', count: 1200, step_order: 1 },
+            { stage: 'Payment Initiated', count: 650, step_order: 2 },
+            { stage: 'Payment Completed', count: 580, step_order: 3 },
+            { stage: 'Booking Confirmed', count: 545, step_order: 4 }
+          ],
+          _fallback: true
+        };
+      
+      case '/live-booking-metrics':
+        return {
+          lastHour: {
+            total_bookings: 8,
+            confirmed: 6,
+            waitlisted: 2,
+            revenue: 12500
+          },
+          today: {
+            total_bookings: 156,
+            confirmed: 118,
+            waitlisted: 28,
+            rac: 7,
+            cancelled: 3,
+            revenue: 234500,
+            avg_booking_value: 1503
+          },
+          thisWeek: {
+            total_bookings: 892,
+            revenue: 1456700
+          },
+          confirmationRate: 75.6,
+          timestamp: timestamp,
+          _fallback: true
+        };
+      
       case '/recent-activity':
         return {
           recentBookings: [
@@ -350,6 +420,19 @@ class AdminApiService {
 
   async getBookingStats() {
     return this.request('/booking-stats');
+  }
+
+  // New chart data endpoints
+  async getBookingStatusDistribution() {
+    return this.request('/booking-status-distribution');
+  }
+
+  async getBookingConversionFunnel() {
+    return this.request('/booking-conversion-funnel');
+  }
+
+  async getLiveBookingMetrics() {
+    return this.request('/live-booking-metrics');
   }
 
   async getBookings(params: {

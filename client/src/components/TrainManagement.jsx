@@ -157,6 +157,20 @@ const TrainManagement = () => {
   };
 
   const [trainsList, setTrainsList] = React.useState([]);
+  const [stationsList, setStationsList] = React.useState([]);
+  const [classesList, setClassesList] = React.useState([]);
+  const [coachData, setCoachData] = React.useState({
+    trainID: '',
+    classID: '',
+    coachDesignation: '',
+    isActive: true
+  });
+  const [stationData, setStationData] = React.useState({
+    stationCode: '',
+    stationName: '',
+    city: '',
+    state: ''
+  });
   const [loading, setLoading] = React.useState(false);
   const [selectedTrainId, setSelectedTrainId] = React.useState(null);
 
@@ -176,8 +190,39 @@ const TrainManagement = () => {
     }
   };
 
+  const fetchStations = async () => {
+    try {
+      const res = await fetch('/api/admin/stations', { headers: ADMIN_HEADERS });
+      if (!res.ok) throw new Error('Failed to fetch stations');
+      const data = await res.json();
+      setStationsList(data.stations || []);
+    } catch (err) {
+      console.error('Fetch stations error:', err);
+    }
+  };
+
+  const fetchClasses = async () => {
+    try {
+      // Fetch all available train classes
+      const classOptions = [
+        { classID: 21, classCode: '1A', className: 'First AC' },
+        { classID: 22, classCode: '2A', className: 'Second AC' },
+        { classID: 23, classCode: '3A', className: 'Third AC' },
+        { classID: 24, classCode: 'SL', className: 'Sleeper Class' },
+        { classID: 25, classCode: 'CC', className: 'AC Chair Car' },
+        { classID: 26, classCode: '2S', className: 'Second Seating' },
+        { classID: 27, classCode: 'EC', className: 'Executive Chair Car' }
+      ];
+      setClassesList(classOptions);
+    } catch (err) {
+      console.error('Fetch classes error:', err);
+    }
+  };
+
   React.useEffect(() => {
     fetchTrains();
+    fetchStations();
+    fetchClasses();
   }, []);
 
   const resetForm = () => {
@@ -280,6 +325,66 @@ const TrainManagement = () => {
     }
   };
 
+  // New functions for enhanced train management
+  const viewTrainClasses = async (trainId) => {
+    try {
+      const res = await fetch(`/api/trains/${trainId}/classes`);
+      if (!res.ok) throw new Error('Failed to fetch train classes');
+      const data = await res.json();
+      
+      // Display classes in a modal or alert for now
+      const classInfo = data.classes.map(c => 
+        `${c.className} (${c.classCode}) - ₹${c.basePrice}`
+      ).join('\n');
+      
+      alert(`Train Classes:\n\n${classInfo}`);
+    } catch (err) {
+      console.error('View classes error:', err);
+      alert('Failed to fetch train classes');
+    }
+  };
+
+  const manageCoaches = async (trainId) => {
+    try {
+      const res = await fetch(`/api/admin/coaches?trainID=${trainId}`, { headers: ADMIN_HEADERS });
+      if (!res.ok) throw new Error('Failed to fetch coaches');
+      const data = await res.json();
+      
+      // Display coaches info for now
+      const coachInfo = data.coaches.map(c => 
+        `${c.coachDesignation} - ${c.className} (${c.classCode}) - ${c.isActive ? 'Active' : 'Inactive'}`
+      ).join('\n');
+      
+      alert(`Train Coaches:\n\n${coachInfo || 'No coaches found'}\n\nCoach management interface coming soon!`);
+    } catch (err) {
+      console.error('Manage coaches error:', err);
+      alert('Failed to fetch coach information');
+    }
+  };
+
+  const handleEditTrain = (train) => {
+    // Pre-fill form with train data for editing
+    setTrainData({
+      number: train.trainNumber || '',
+      name: train.trainName || '',
+      type: train.trainType || '',
+      source: '',
+      destination: '',
+      departure: '',
+      arrival: '',
+      duration: '',
+      distance: '',
+      frequency: 'Daily',
+      classes: [],
+      amenities: [],
+      status: train.isActive ? 'Active' : 'Inactive'
+    });
+    setSelectedTrainId(train.trainID);
+    
+    // Scroll to form
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <div className="max-w-6xl mx-auto p-6 space-y-6">
       {/* Header */}
@@ -319,22 +424,84 @@ const TrainManagement = () => {
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
                     <thead>
-                      <tr>
-                        <th className="p-2">Number</th>
-                        <th className="p-2">Name</th>
-                        <th className="p-2">Status</th>
-                        <th className="p-2">Actions</th>
+                      <tr className="border-b">
+                        <th className="p-3 font-semibold">Number</th>
+                        <th className="p-3 font-semibold">Name</th>
+                        <th className="p-3 font-semibold">Classes</th>
+                        <th className="p-3 font-semibold">Coaches</th>
+                        <th className="p-3 font-semibold">Seats</th>
+                        <th className="p-3 font-semibold">Status</th>
+                        <th className="p-3 font-semibold">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
                       {trainsList.map((t) => (
-                        <tr key={t.trainID || t.id} className="border-t">
-                          <td className="p-2">{t.trainNumber}</td>
-                          <td className="p-2">{t.trainName}</td>
-                          <td className="p-2">{t.isActive ? 'Active' : 'Inactive'}</td>
-                          <td className="p-2 flex gap-2">
-                            <Button size="sm" variant="outline" onClick={() => handleEditTrain(t)}>Edit</Button>
-                            <Button size="sm" variant="ghost" onClick={() => handleDeleteTrain(t.trainID ?? t.id)}>Deactivate</Button>
+                        <tr key={t.trainID || t.id} className="border-t hover:bg-gray-50">
+                          <td className="p-3">
+                            <div className="font-mono text-sm font-medium">{t.trainNumber}</div>
+                          </td>
+                          <td className="p-3">
+                            <div className="font-medium">{t.trainName}</div>
+                            <div className="text-sm text-gray-500">{t.trainType || 'Express'}</div>
+                          </td>
+                          <td className="p-3">
+                            <div className="flex items-center gap-2">
+                              <Badge variant="outline" className="text-xs">
+                                {t.classesAvailable || 0} Classes
+                              </Badge>
+                              {t.classesAvailable > 0 && (
+                                <Button 
+                                  size="sm" 
+                                  variant="ghost" 
+                                  className="h-6 px-2 text-xs"
+                                  onClick={() => viewTrainClasses(t.trainID)}
+                                >
+                                  View
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                          <td className="p-3">
+                            <span className="text-sm">{t.totalCoaches || 0}</span>
+                          </td>
+                          <td className="p-3">
+                            <span className="text-sm">{t.totalSeats || 0}</span>
+                          </td>
+                          <td className="p-3">
+                            <Badge 
+                              variant={t.isActive ? "default" : "secondary"}
+                              className="text-xs"
+                            >
+                              {t.isActive ? 'Active' : 'Inactive'}
+                            </Badge>
+                          </td>
+                          <td className="p-3">
+                            <div className="flex gap-1">
+                              <Button 
+                                size="sm" 
+                                variant="outline" 
+                                className="h-8 px-3 text-xs"
+                                onClick={() => handleEditTrain(t)}
+                              >
+                                Edit
+                              </Button>
+                              <Button 
+                                size="sm" 
+                                variant="ghost" 
+                                className="h-8 px-3 text-xs"
+                                onClick={() => manageCoaches(t.trainID)}
+                              >
+                                Coaches
+                              </Button>
+                              <Button 
+                                size="sm" 
+                                variant="destructive" 
+                                className="h-8 px-3 text-xs"
+                                onClick={() => handleDeleteTrain(t.trainID ?? t.id)}
+                              >
+                                {t.isActive ? 'Deactivate' : 'Delete'}
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -348,11 +515,12 @@ const TrainManagement = () => {
       </Card>
 
       <Tabs defaultValue="basic" className="w-full">
-        <TabsList className="grid grid-cols-4 w-full max-w-md">
+        <TabsList className="grid grid-cols-5 w-full max-w-xl">
           <TabsTrigger value="basic">Basic Info</TabsTrigger>
           <TabsTrigger value="schedule">Schedule</TabsTrigger>
           <TabsTrigger value="classes">Classes</TabsTrigger>
           <TabsTrigger value="amenities">Amenities</TabsTrigger>
+          <TabsTrigger value="management">Management</TabsTrigger>
         </TabsList>
 
         {/* Basic Information Tab */}
@@ -704,6 +872,168 @@ const TrainManagement = () => {
                   </div>
                 </div>
               )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Management Tab */}
+        <TabsContent value="management" className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Station Management */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <MapPin className="w-5 h-5" />
+                  Station Management
+                </CardTitle>
+                <CardDescription>Add and manage railway stations</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-3">
+                  <div>
+                    <Label htmlFor="stationCode">Station Code</Label>
+                    <Input 
+                      id="stationCode" 
+                      placeholder="e.g., MAS, NDLS" 
+                      value={stationData.stationCode || ''}
+                      onChange={(e) => setStationData({...stationData, stationCode: e.target.value})}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="stationName">Station Name</Label>
+                    <Input 
+                      id="stationName" 
+                      placeholder="e.g., Chennai Central" 
+                      value={stationData.stationName || ''}
+                      onChange={(e) => setStationData({...stationData, stationName: e.target.value})}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="city">City</Label>
+                    <Input 
+                      id="city" 
+                      placeholder="e.g., Chennai" 
+                      value={stationData.city || ''}
+                      onChange={(e) => setStationData({...stationData, city: e.target.value})}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="state">State</Label>
+                    <Input 
+                      id="state" 
+                      placeholder="e.g., Tamil Nadu" 
+                      value={stationData.state || ''}
+                      onChange={(e) => setStationData({...stationData, state: e.target.value})}
+                    />
+                  </div>
+                  <Button className="w-full" onClick={handleAddStation}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    Add Station
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Coach Management */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Train className="w-5 h-5" />
+                  Coach Management
+                </CardTitle>
+                <CardDescription>Add coaches to selected train</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {selectedTrainId ? (
+                  <div className="space-y-3">
+                    <div>
+                      <Label htmlFor="coachDesignation">Coach Designation</Label>
+                      <Input 
+                        id="coachDesignation" 
+                        placeholder="e.g., A1, B1, S1" 
+                        value={coachData.coachNumber}
+                        onChange={(e) => setCoachData({...coachData, coachNumber: e.target.value})}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="coachClass">Coach Class</Label>
+                      <Select onValueChange={(value) => setCoachData({...coachData, classID: Number(value)})}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select class" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {classesList.map((cls) => (
+                            <SelectItem key={cls.classID} value={cls.classID.toString()}>
+                              {cls.className} ({cls.classCode})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="totalSeats">Total Seats</Label>
+                      <Input 
+                        id="totalSeats" 
+                        type="number"
+                        placeholder="e.g., 75" 
+                        value={coachData.totalSeats}
+                        onChange={(e) => setCoachData({...coachData, totalSeats: Number(e.target.value)})}
+                        min="1"
+                        max="120"
+                      />
+                    </div>
+                    <Button 
+                      className="w-full"
+                      onClick={() => {
+                        setCoachData({...coachData, trainID: selectedTrainId});
+                        handleAddCoach();
+                      }}
+                    >
+                      <Plus className="w-4 h-4 mr-2" />
+                      Add Coach
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="text-center py-8 text-gray-500">
+                    <Train className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                    <p>Select a train from the list above to manage its coaches</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Quick Stats */}
+          <Card>
+            <CardHeader>
+              <CardTitle>System Overview</CardTitle>
+              <CardDescription>Quick statistics about the railway system</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="text-center p-4 bg-blue-50 rounded-lg">
+                  <div className="text-2xl font-bold text-blue-600">{trainsList.length}</div>
+                  <div className="text-sm text-gray-600">Total Trains</div>
+                </div>
+                <div className="text-center p-4 bg-green-50 rounded-lg">
+                  <div className="text-2xl font-bold text-green-600">
+                    {trainsList.reduce((sum, t) => sum + (t.classesAvailable || 0), 0)}
+                  </div>
+                  <div className="text-sm text-gray-600">Total Classes</div>
+                </div>
+                <div className="text-center p-4 bg-yellow-50 rounded-lg">
+                  <div className="text-2xl font-bold text-yellow-600">
+                    {trainsList.reduce((sum, t) => sum + (t.totalCoaches || 0), 0)}
+                  </div>
+                  <div className="text-sm text-gray-600">Total Coaches</div>
+                </div>
+                <div className="text-center p-4 bg-purple-50 rounded-lg">
+                  <div className="text-2xl font-bold text-purple-600">
+                    {trainsList.reduce((sum, t) => sum + (t.totalSeats || 0), 0)}
+                  </div>
+                  <div className="text-sm text-gray-600">Total Seats</div>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>

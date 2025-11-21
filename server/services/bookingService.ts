@@ -1,4 +1,4 @@
-import { eq, and, desc, sql } from 'drizzle-orm';
+import { eq, and, desc, sql, ne, not, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
@@ -46,10 +46,17 @@ export class BookingService {
   // Create a new booking with passengers
   static async createBooking(bookingData: any) {
     try {
-      console.log('Raw booking data received:', bookingData);
+      console.log('🎫 Raw booking data received:', bookingData);
+      
+      // Add detailed debug info for class ID
+      console.log('🔍 Class ID Analysis:');
+      console.log('  - Received classId:', bookingData.classId);
+      console.log('  - Received class_id:', bookingData.class_id);  
+      console.log('  - Type of classId:', typeof bookingData.classId);
+      console.log('  - Type of class_id:', typeof bookingData.class_id);
       
       // Convert snake_case from client to camelCase for Drizzle schema
-      const normalizedData = {
+      let normalizedData = {
         userID: bookingData.user_id ?? bookingData.userID ?? bookingData.userId,
         trainID: bookingData.train_id ?? bookingData.trainID ?? bookingData.trainId,
         classID: bookingData.class_id ?? bookingData.classID ?? bookingData.classId,
@@ -66,6 +73,58 @@ export class BookingService {
           email: bookingData.contact_email ?? bookingData.contactEmail
         }
       };
+
+      // If station IDs are missing, try to resolve from station names
+      if (!normalizedData.sourceStationID && (bookingData.from || bookingData.source_station_name)) {
+        console.log('🔍 Attempting to resolve source station from name:', bookingData.from || bookingData.source_station_name);
+        try {
+          const stationName = bookingData.from || bookingData.source_station_name;
+          const sourceStation = await db
+            .select({ stationID: stations.stationID })
+            .from(stations)
+            .where(sql`LOWER(${stations.stationName}) LIKE LOWER(${`%${stationName}%`}) OR LOWER(${stations.stationCode}) = LOWER(${stationName})`)
+            .limit(1);
+          
+          if (sourceStation.length > 0) {
+            normalizedData.sourceStationID = sourceStation[0].stationID;
+            console.log('✅ Resolved source station ID:', normalizedData.sourceStationID);
+          }
+        } catch (error) {
+          console.error('❌ Failed to resolve source station:', error);
+        }
+      }
+
+      if (!normalizedData.destinationStationID && (bookingData.to || bookingData.destination_station_name)) {
+        console.log('🔍 Attempting to resolve destination station from name:', bookingData.to || bookingData.destination_station_name);
+        try {
+          const stationName = bookingData.to || bookingData.destination_station_name;
+          const destStation = await db
+            .select({ stationID: stations.stationID })
+            .from(stations)
+            .where(sql`LOWER(${stations.stationName}) LIKE LOWER(${`%${stationName}%`}) OR LOWER(${stations.stationCode}) = LOWER(${stationName})`)
+            .limit(1);
+          
+          if (destStation.length > 0) {
+            normalizedData.destinationStationID = destStation[0].stationID;
+            console.log('✅ Resolved destination station ID:', normalizedData.destinationStationID);
+          }
+        } catch (error) {
+          console.error('❌ Failed to resolve destination station:', error);
+        }
+      }
+
+      // Final validation
+      if (!normalizedData.sourceStationID) {
+        const err: any = new Error('Source station ID is required and could not be resolved');
+        err.status = 400;
+        throw err;
+      }
+      
+      if (!normalizedData.destinationStationID) {
+        const err: any = new Error('Destination station ID is required and could not be resolved');
+        err.status = 400;
+        throw err;
+      }
 
       console.log('Normalized data:', normalizedData);
 
@@ -98,6 +157,103 @@ export class BookingService {
 
       // Wrap booking + passengers in a transaction
       const createdBooking = await db.transaction(async (tx) => {
+        // First, we need to determine available seats to decide booking status
+        console.log('🔍 Checking seat availability for booking...');
+        
+        // Fetch available seats for this train & class that are not already booked
+        const availableSeats = await tx
+          .select({
+            seatID: trainSeats.seatID,
+            seatNumber: trainSeats.seatNumber,
+            seatType: trainSeats.seatType,
+            coachID: trainSeats.coachID,
+            coachDesignation: trainCoaches.coachDesignation,
+            isWindowSeat: trainSeats.isWindowSeat,
+          })
+          .from(trainSeats)
+          .leftJoin(trainCoaches, eq(trainSeats.coachID, trainCoaches.coachID))
+          .leftJoin(trainClasses, eq(trainCoaches.classID, trainClasses.classID))
+          .where(
+            and(
+              eq(trainCoaches.trainID, normalizedData.trainID),
+              eq(trainClasses.classID, normalizedData.classID),
+              eq(trainSeats.isActive, true)
+            )
+          );
+
+        console.log('📊 Found', availableSeats.length, 'total seats for train', normalizedData.trainID, 'class', normalizedData.classID);
+        
+        // If no seats found, let's debug the class/coach relationship
+        if (availableSeats.length === 0) {
+          console.log('🚨 NO SEATS FOUND! Debugging...');
+          
+          // Check if coaches exist for this train
+          const coaches = await tx
+            .select({ coachID: trainCoaches.coachID, classID: trainCoaches.classID })
+            .from(trainCoaches)
+            .where(eq(trainCoaches.trainID, normalizedData.trainID));
+          console.log('  - Coaches for train:', coaches.length, '| Coach details:', coaches);
+          
+          // Check if the class ID is valid
+          const classInfo = await tx
+            .select({ classID: trainClasses.classID, classCode: trainClasses.classCode })
+            .from(trainClasses)
+            .where(eq(trainClasses.classID, normalizedData.classID));
+          console.log('  - Class info:', classInfo);
+          
+          // Check seats for any coach of this train (without class filter)
+          const allSeats = await tx
+            .select({ count: sql`count(*)` })
+            .from(trainSeats)
+            .leftJoin(trainCoaches, eq(trainSeats.coachID, trainCoaches.coachID))
+            .where(
+              and(
+                eq(trainCoaches.trainID, normalizedData.trainID),
+                eq(trainSeats.isActive, true)
+              )
+            );
+          console.log('  - Total seats for train (any class):', allSeats[0]?.count);
+        }
+
+        // Get already booked seats for this journey date
+        const bookedSeats = await tx
+          .select({ seatID: passengers.seatID })
+          .from(passengers)
+          .leftJoin(bookings, eq(passengers.bookingID, bookings.bookingID))
+          .where(
+            and(
+              eq(bookings.trainID, normalizedData.trainID),
+              eq(bookings.classID, normalizedData.classID),
+              eq(bookings.journeyDate, normalizedData.journeyDate),
+              ne(bookings.bookingStatus, 'Cancelled'),
+              not(isNull(passengers.seatID))
+            )
+          );
+
+        // Debug logging for seat availability
+        console.log('🔍 Seat availability debug:');
+        console.log('  - Train ID:', normalizedData.trainID);
+        console.log('  - Class ID:', normalizedData.classID);
+        console.log('  - Journey Date:', normalizedData.journeyDate);
+        console.log('  - Available seats found:', availableSeats.length);
+        console.log('  - Booked seats found:', bookedSeats.length);
+
+        const bookedSeatIds = new Set(bookedSeats.map(s => s.seatID));
+        console.log('🔒 Found', bookedSeatIds.size, 'already booked seats');
+
+        // Filter out booked seats to get truly available seats
+        const trulyAvailableSeats = availableSeats.filter(seat => 
+          !bookedSeatIds.has(seat.seatID)
+        );
+
+        console.log('✅ Found', trulyAvailableSeats.length, 'truly available seats');
+
+        // Check if we have enough seats for confirmed allocation
+        const canAllocateSeats = trulyAvailableSeats.length >= passengerDetails.length;
+        const dynamicBookingStatus: 'Confirmed' | 'Waitlisted' = canAllocateSeats ? 'Confirmed' : 'Waitlisted';
+        
+        console.log('🎫 Booking will be:', dynamicBookingStatus, '- Requested:', passengerDetails.length, 'Available:', trulyAvailableSeats.length);
+
         // Prepare booking record for Drizzle insert (using camelCase field names)
         const bookingRecord = {
           pnrNumber,
@@ -107,7 +263,7 @@ export class BookingService {
           sourceStationID: normalizedData.sourceStationID,
           destinationStationID: normalizedData.destinationStationID,
           journeyDate: normalizedData.journeyDate, // Keep as string for postgres-js compatibility
-          bookingStatus: BookingService.normalizeBookingStatusRaw(normalizedData.bookingStatus),
+          bookingStatus: dynamicBookingStatus, // Use calculated status instead of input
           bookingChannel: normalizedData.bookingChannel,
           totalPassengers: normalizedData.totalPassengers,
           totalAmount: normalizedData.totalAmount ?? 0
@@ -121,30 +277,17 @@ export class BookingService {
 
         console.log('Created booking:', created);
 
-        // Fetch available seats for this train & class
-        const availableSeats = await tx
-          .select({
-            seatID: trainSeats.seatID,
-            seatNumber: trainSeats.seatNumber,
-            seatType: trainSeats.seatType,
-            coachID: trainSeats.coachID,
-            coachDesignation: trainCoaches.coachDesignation,
-          })
-          .from(trainSeats)
-          .leftJoin(trainCoaches, eq(trainSeats.coachID, trainCoaches.coachID))
-          .where(
-            and(
-              eq(trainCoaches.trainID, normalizedData.trainID),
-              eq(trainSeats.isActive, true)
-            )
-          );
-
-        // Create individual passenger records and assign seats from availableSeats
+        // Create individual passenger records with intelligent seat assignment
         let createdPassengers: any[] = [];
         if (passengerDetails.length > 0) {
           const passengerRecords = passengerDetails.map((passenger: any, index: number) => {
-            // assign seat if available
-            const seat = availableSeats[index];
+            // Assign seat only if we have available seats and booking is confirmed
+            let assignedSeat = null;
+            if (canAllocateSeats && index < trulyAvailableSeats.length) {
+              assignedSeat = trulyAvailableSeats[index];
+              console.log(`💺 Assigning seat ${assignedSeat.seatNumber} (ID: ${assignedSeat.seatID}) to passenger ${index + 1}`);
+            }
+
             return {
               bookingID: created.bookingID,
               passengerName: passenger.passenger_name ?? passenger.passengerName ?? passenger.name,
@@ -155,10 +298,10 @@ export class BookingService {
               passengerIDNumber: passenger.passenger_id_number ?? passenger.passengerIDNumber ?? null,
               isSeniorCitizen: passenger.is_senior_citizen ?? passenger.isSeniorCitizen ?? (parseInt(passenger.age, 10) >= 60),
               mealPreference: passenger.meal_preference ?? passenger.mealPreference ?? 'None',
-              currentStatus: BookingService.normalizePassengerStatusRaw(passenger.current_status ?? passenger.currentStatus ?? 'Confirmed'),
-              seatID: seat?.seatID ?? null,
-              seatNumber: seat?.seatNumber ?? null,
-              coachDesignation: seat?.coachDesignation ?? null
+              currentStatus: canAllocateSeats ? 'Confirmed' : 'Waitlisted',
+              seatID: assignedSeat?.seatID ?? null,
+              seatNumber: assignedSeat?.seatNumber ?? null,
+              coachDesignation: assignedSeat?.coachDesignation ?? null
             };
           });
 
@@ -298,7 +441,7 @@ export class BookingService {
           seatType: p.seatDetails?.seatType,
           isWindowSeat: p.seatDetails?.isWindowSeat
         })),
-        coaches: [...new Set(allocatedSeats.map(p => p.seatDetails?.coachDesignation).filter(Boolean))]
+        coaches: Array.from(new Set(allocatedSeats.map(p => p.seatDetails?.coachDesignation).filter(Boolean)))
       }
     }];
   }
@@ -688,8 +831,8 @@ Please carry a valid ID proof during travel.
           // Run waitlist processing in background (non-blocking)
           setImmediate(async () => {
             try {
-              await WaitlistProcessorService.processWaitlist();
-              console.log(`✅ Waitlist processing completed after cancellation`);
+              await WaitlistProcessorService.start();
+              console.log(`✅ Waitlist processing triggered after cancellation`);
             } catch (error) {
               console.error('❌ Error in waitlist processing after cancellation:', error);
             }
@@ -719,8 +862,10 @@ Please carry a valid ID proof during travel.
   // Send booking confirmation email
   private static async sendBookingConfirmationEmail(booking: any, passengers: any[], contactDetails?: string) {
     try {
+      console.log('📧 Preparing booking confirmation email for PNR:', booking.pnrNumber);
+      
       if (!contactDetails) {
-        console.log('No contact details provided, skipping email');
+        console.log('⚠️  No contact details provided, skipping email');
         return;
       }
 
@@ -728,52 +873,71 @@ Please carry a valid ID proof during travel.
       const userEmail = contact.email;
 
       if (!userEmail) {
-        console.log('No email provided in contact details, skipping email');
+        console.log('⚠️  No email provided in contact details, skipping email');
         return;
       }
 
-      // Get train details
-      const trainDetails = await db
-        .select({
+      // Get comprehensive booking details
+      const [trainDetails, sourceStation, destinationStation, classDetails] = await Promise.all([
+        // Train details
+        db.select({
           trainID: trains.trainID,
           trainName: trains.trainName,
           trainNumber: trains.trainNumber,
-        })
-        .from(trains)
-        .where(eq(trains.trainID, booking.trainID))
-        .limit(1);
-
-      // Get source and destination station details
-      const [sourceStation, destinationStation] = await Promise.all([
+        }).from(trains).where(eq(trains.trainID, booking.trainID)).limit(1),
+        
+        // Source station details
         db.select({
           stationID: stations.stationID,
           stationCode: stations.stationCode,
           stationName: stations.stationName,
         }).from(stations).where(eq(stations.stationID, booking.sourceStationID)).limit(1),
         
+        // Destination station details
         db.select({
           stationID: stations.stationID,
           stationCode: stations.stationCode,
           stationName: stations.stationName,
-        }).from(stations).where(eq(stations.stationID, booking.destinationStationID)).limit(1)
+        }).from(stations).where(eq(stations.stationID, booking.destinationStationID)).limit(1),
+
+        // Class details
+        db.select({
+          classID: trainClasses.classID,
+          classCode: trainClasses.classCode,
+          className: trainClasses.className,
+        }).from(trainClasses).where(eq(trainClasses.classID, booking.classID)).limit(1)
       ]);
 
+      // Enhanced passenger data with seat information
+      const enhancedPassengers = passengers.map(p => ({
+        name: p.passengerName,
+        age: p.age,
+        gender: p.gender,
+        currentStatus: p.currentStatus,
+        seatNumber: p.seatNumber,
+        coachDesignation: p.coachDesignation,
+        berthPreference: p.berthPreference,
+        mealPreference: p.mealPreference
+      }));
+
       const emailData = {
-        booking,
+        booking: {
+          ...booking,
+          classCode: classDetails[0]?.classCode,
+          className: classDetails[0]?.className
+        },
         train: trainDetails[0],
         sourceStation: sourceStation[0],
         destinationStation: destinationStation[0],
-        passengers: passengers.map(p => ({
-          name: p.passengerName,
-          age: p.age,
-          gender: p.gender
-        })),
+        passengers: enhancedPassengers,
         userEmail
       };
 
+      console.log('📧 Sending booking confirmation email to:', userEmail);
       await emailService.sendBookingConfirmation(emailData);
+      console.log('✅ Booking confirmation email sent successfully');
     } catch (error) {
-      console.error('Error sending booking confirmation email:', error);
+      console.error('❌ Error sending booking confirmation email:', error);
       // Don't throw error as email is not critical for booking creation
     }
   }
@@ -795,14 +959,72 @@ Please carry a valid ID proof during travel.
   // Send booking status update email
   private static async sendStatusUpdateEmail(bookingId: string, newStatus: string) {
     try {
+      console.log(`📧 Sending status update email for booking ${bookingId} - Status: ${newStatus}`);
       // Get complete booking details for email
       const bookingDetails = await this.getBookingDetailsForEmail(bookingId);
       
       if (bookingDetails && bookingDetails.userEmail) {
         await emailService.sendStatusUpdate(bookingDetails, newStatus);
+        console.log('✅ Status update email sent successfully');
+      } else {
+        console.log('⚠️  No email address found for booking status update');
       }
     } catch (error) {
-      console.error('Error sending booking status update email:', error);
+      console.error('❌ Error sending booking status update email:', error);
+    }
+  }
+
+  // Send booking details email (for PNR inquiries, etc.)
+  static async sendBookingDetailsEmail(bookingId: string, recipientEmail?: string) {
+    try {
+      console.log(`📧 Sending booking details email for booking ${bookingId}`);
+      // Get complete booking details for email
+      const bookingDetails = await this.getBookingDetailsForEmail(bookingId);
+      
+      if (!bookingDetails) {
+        console.log('⚠️  Booking not found for email');
+        return false;
+      }
+
+      const emailAddress = recipientEmail || bookingDetails.userEmail;
+      if (!emailAddress) {
+        console.log('⚠️  No email address available for booking details');
+        return false;
+      }
+
+      // Use the booking confirmation template for details
+      const emailData = {
+        ...bookingDetails,
+        userEmail: emailAddress
+      };
+
+      await emailService.sendBookingConfirmation(emailData);
+      console.log('✅ Booking details email sent successfully to:', emailAddress);
+      return true;
+    } catch (error) {
+      console.error('❌ Error sending booking details email:', error);
+      return false;
+    }
+  }
+
+  // Send journey reminder email
+  static async sendJourneyReminderEmail(bookingId: string) {
+    try {
+      console.log(`📧 Sending journey reminder email for booking ${bookingId}`);
+      // Get complete booking details for email
+      const bookingDetails = await this.getBookingDetailsForEmail(bookingId);
+      
+      if (bookingDetails && bookingDetails.userEmail) {
+        await emailService.sendJourneyReminder(bookingDetails);
+        console.log('✅ Journey reminder email sent successfully');
+        return true;
+      } else {
+        console.log('⚠️  No email address found for journey reminder');
+        return false;
+      }
+    } catch (error) {
+      console.error('❌ Error sending journey reminder email:', error);
+      return false;
     }
   }
 
@@ -893,5 +1115,55 @@ Please carry a valid ID proof during travel.
         waiting: eq(bookings.bookingStatus, 'Waitlisted'),
       })
       .from(bookings);
+  }
+
+  // Send booking details by PNR
+  static async sendBookingDetailsByPNR(pnr: string, recipientEmail?: string) {
+    try {
+      console.log(`📧 Sending booking details by PNR: ${pnr}`);
+      const bookingData = await this.getBookingByPNR(pnr);
+      
+      if (!bookingData || bookingData.length === 0) {
+        console.log('⚠️  Booking not found for PNR:', pnr);
+        return false;
+      }
+
+      const booking = bookingData[0];
+      
+      // Get user email if not provided
+      if (!recipientEmail) {
+        const userDetails = await db
+          .select({ email: users.email })
+          .from(users)
+          .leftJoin(bookings, eq(users.userID, bookings.userID))
+          .where(eq(bookings.pnrNumber, pnr))
+          .limit(1);
+        
+        if (userDetails.length > 0) {
+          recipientEmail = userDetails[0].email;
+        }
+      }
+
+      if (!recipientEmail) {
+        console.log('⚠️  No email address available for PNR details');
+        return false;
+      }
+
+      const emailData = {
+        booking: booking.booking,
+        train: booking.train,
+        sourceStation: booking.sourceStation,
+        destinationStation: booking.destinationStation,
+        passengers: booking.passengers || [],
+        userEmail: recipientEmail
+      };
+
+      await emailService.sendBookingConfirmation(emailData);
+      console.log('✅ Booking details sent successfully to:', recipientEmail);
+      return true;
+    } catch (error) {
+      console.error('❌ Error sending booking details by PNR:', error);
+      return false;
+    }
   }
 }

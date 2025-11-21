@@ -152,18 +152,67 @@ export const getDashboardStats = async (req: Request, res: Response) => {
 export const getTrains = async (req: Request, res: Response) => {
   try {
     const trainsList = await db.select().from(trains);
-    res.json({ trains: trainsList });
+    
+    // Get class counts for each train
+    const trainsWithClasses = await Promise.all(
+      trainsList.map(async (train) => {
+        const classCount = await db
+          .select({ count: sql`count(distinct ${trainClasses.classID})` })
+          .from(trainCoaches)
+          .innerJoin(trainClasses, eq(trainCoaches.classID, trainClasses.classID))
+          .where(eq(trainCoaches.trainID, train.trainID));
+        
+        const totalCoaches = await db
+          .select({ count: sql`count(*)` })
+          .from(trainCoaches)
+          .where(eq(trainCoaches.trainID, train.trainID));
+        
+        const totalSeats = await db
+          .select({ count: sql`count(*)` })
+          .from(trainSeats)
+          .innerJoin(trainCoaches, eq(trainSeats.coachID, trainCoaches.coachID))
+          .where(eq(trainCoaches.trainID, train.trainID));
+        
+        return {
+          ...train,
+          classesAvailable: classCount[0]?.count || 0,
+          totalCoaches: totalCoaches[0]?.count || 0,
+          totalSeats: totalSeats[0]?.count || 0
+        };
+      })
+    );
+    
+    res.json({ trains: trainsWithClasses });
   } catch (error) {
+    console.error('Error fetching trains:', error);
     res.status(500).json({ error: 'Failed to fetch trains' });
   }
 };
 
 export const createTrain = async (req: Request, res: Response) => {
   try {
-    const newTrain = await db.insert(trains).values(req.body).returning();
-    res.status(201).json({ train: newTrain[0] });
+    const { coaches, ...trainData } = req.body;
+    
+    // Create train
+    const newTrain = await db.insert(trains).values(trainData).returning();
+    const trainID = newTrain[0].trainID;
+    
+    // Create coaches if provided
+    if (coaches && coaches.length > 0) {
+      const coachData = coaches.map((coach: any) => ({
+        ...coach,
+        trainID
+      }));
+      await db.insert(trainCoaches).values(coachData);
+    }
+    
+    res.status(201).json({ 
+      train: newTrain[0],
+      message: `Train created successfully with ${coaches?.length || 0} coaches`
+    });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to create train' });
+    console.error('Error creating train:', error);
+    res.status(500).json({ error: 'Failed to create train', details: error.message });
   }
 };
 
@@ -191,13 +240,14 @@ export const deleteTrain = async (req: Request, res: Response) => {
 export const getTrainClasses = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    console.log(`📋 Getting classes for train ID: ${id}`);
     
     const trainClassesList = await db
-      .selectDistinct({
+      .select({
         classID: trainClasses.classID,
         classCode: trainClasses.classCode,
         className: trainClasses.className,
-        basePrice: sql<number>`CASE 
+        basePrice: sql`CASE 
           WHEN ${trainClasses.classCode} = '1A' THEN 2500
           WHEN ${trainClasses.classCode} = '2A' THEN 1800
           WHEN ${trainClasses.classCode} = '3A' THEN 1200
@@ -214,10 +264,20 @@ export const getTrainClasses = async (req: Request, res: Response) => {
       .innerJoin(trainCoaches, eq(trainCoaches.classID, trainClasses.classID))
       .where(eq(trainCoaches.trainID, Number(id)));
     
-    res.json({ classes: trainClassesList });
+    // Remove duplicates manually since groupBy was causing issues
+    const uniqueClasses = trainClassesList.reduce((acc, cls) => {
+      const existing = acc.find(c => c.classID === cls.classID);
+      if (!existing) {
+        acc.push(cls);
+      }
+      return acc;
+    }, []);
+    
+    console.log(`📋 Found ${uniqueClasses.length} classes for train ${id}:`, uniqueClasses);
+    res.json({ classes: uniqueClasses });
   } catch (error) {
     console.error('Error fetching train classes:', error);
-    res.status(500).json({ error: 'Failed to fetch train classes' });
+    res.status(500).json({ error: 'Failed to fetch train classes', details: error.message });
   }
 };
 
@@ -263,7 +323,9 @@ export const deleteStation = async (req: Request, res: Response) => {
 // Coach CRUD
 export const getCoaches = async (req: Request, res: Response) => {
   try {
-    const coaches = await db.select({
+    const { trainID } = req.query;
+    
+    let coachQuery = db.select({
       coachID: trainCoaches.coachID,
       trainID: trainCoaches.trainID,
       classID: trainCoaches.classID,
@@ -272,9 +334,21 @@ export const getCoaches = async (req: Request, res: Response) => {
       seatCapacity: trainCoaches.seatCapacity,
       isActive: trainCoaches.isActive,
       trainName: trains.trainName,
-    }).from(trainCoaches).leftJoin(trains, eq(trainCoaches.trainID, trains.trainID));
+      trainNumber: trains.trainNumber,
+      classCode: trainClasses.classCode,
+      className: trainClasses.className
+    }).from(trainCoaches)
+    .leftJoin(trains, eq(trainCoaches.trainID, trains.trainID))
+    .leftJoin(trainClasses, eq(trainCoaches.classID, trainClasses.classID));
+
+    if (trainID) {
+      coachQuery = coachQuery.where(eq(trainCoaches.trainID, Number(trainID)));
+    }
+
+    const coaches = await coachQuery;
     res.json({ coaches });
   } catch (error) {
+    console.error('Error fetching coaches:', error);
     res.status(500).json({ error: 'Failed to fetch coaches' });
   }
 };
@@ -540,5 +614,207 @@ export const getRealtimeStats = async (req: Request, res: Response) => {
   } catch (error) {
     console.error('getRealtimeStats error:', error);
     res.status(500).json({ error: 'Failed to fetch realtime stats' });
+  }
+};
+
+// Get detailed booking status distribution for dashboard charts
+export const getBookingStatusDistribution = async (req: Request, res: Response) => {
+  try {
+    // Get status distribution
+    const statusDistribution = await db.execute(sql`
+      SELECT 
+        booking_status as status,
+        COUNT(*) as count,
+        ROUND((COUNT(*) * 100.0 / (SELECT COUNT(*) FROM bookings)), 2) as percentage
+      FROM bookings 
+      GROUP BY booking_status
+      ORDER BY count DESC
+    `);
+
+    // Get payment status distribution
+    const paymentDistribution = await db.execute(sql`
+      SELECT 
+        payment_status as status,
+        COUNT(*) as count
+      FROM bookings 
+      GROUP BY payment_status
+    `);
+
+    // Get class-wise booking distribution
+    const classDistribution = await db.execute(sql`
+      SELECT 
+        tc.class_code as class_code,
+        tcl.class_name as class_name,
+        COUNT(b.booking_id) as bookings,
+        SUM(b.total_amount) as revenue
+      FROM bookings b
+      JOIN train_coaches tc ON b.train_id = tc.train_id
+      JOIN train_classes tcl ON tc.class_id = tcl.class_id
+      GROUP BY tc.class_code, tcl.class_name
+      ORDER BY bookings DESC
+    `);
+
+    // Get daily booking trends (last 7 days)
+    const dailyTrends = await db.execute(sql`
+      SELECT 
+        DATE(booking_date) as date,
+        booking_status,
+        COUNT(*) as count
+      FROM bookings 
+      WHERE booking_date >= DATE('now', '-7 days')
+      GROUP BY DATE(booking_date), booking_status
+      ORDER BY date DESC
+    `);
+
+    // Get hourly booking pattern for today
+    const hourlyPattern = await db.execute(sql`
+      SELECT 
+        EXTRACT(HOUR FROM booking_date) as hour,
+        COUNT(*) as bookings,
+        COUNT(CASE WHEN booking_status = 'Confirmed' THEN 1 END) as confirmed,
+        COUNT(CASE WHEN booking_status = 'Waitlisted' THEN 1 END) as waitlisted,
+        COUNT(CASE WHEN booking_status = 'RAC' THEN 1 END) as rac,
+        COUNT(CASE WHEN booking_status = 'Cancelled' THEN 1 END) as cancelled
+      FROM bookings 
+      WHERE DATE(booking_date) = CURRENT_DATE
+      GROUP BY EXTRACT(HOUR FROM booking_date)
+      ORDER BY hour
+    `);
+
+    // Get quota-wise distribution
+    const quotaDistribution = await db.execute(sql`
+      SELECT 
+        p.quota_type,
+        COUNT(*) as count,
+        p.current_status
+      FROM passengers p
+      JOIN bookings b ON p.booking_id = b.booking_id
+      WHERE p.quota_type IS NOT NULL
+      GROUP BY p.quota_type, p.current_status
+      ORDER BY count DESC
+    `);
+
+    res.json({
+      statusDistribution: (statusDistribution as any).rows || [],
+      paymentDistribution: (paymentDistribution as any).rows || [],
+      classDistribution: (classDistribution as any).rows || [],
+      dailyTrends: (dailyTrends as any).rows || [],
+      hourlyPattern: (hourlyPattern as any).rows || [],
+      quotaDistribution: (quotaDistribution as any).rows || []
+    });
+  } catch (error) {
+    console.error('getBookingStatusDistribution error:', error);
+    res.status(500).json({ error: 'Failed to fetch booking status distribution' });
+  }
+};
+
+// Get booking conversion funnel data
+export const getBookingConversionFunnel = async (req: Request, res: Response) => {
+  try {
+    const funnelData = await db.execute(sql`
+      SELECT 
+        'Search Initiated' as stage,
+        COUNT(*) as count,
+        1 as step_order
+      FROM bookings
+      WHERE booking_date >= DATE('now', '-30 days')
+      
+      UNION ALL
+      
+      SELECT 
+        'Payment Initiated' as stage,
+        COUNT(*) as count,
+        2 as step_order
+      FROM bookings
+      WHERE payment_status IN ('Pending', 'Completed', 'Failed')
+        AND booking_date >= DATE('now', '-30 days')
+      
+      UNION ALL
+      
+      SELECT 
+        'Payment Completed' as stage,
+        COUNT(*) as count,
+        3 as step_order
+      FROM bookings
+      WHERE payment_status = 'Completed'
+        AND booking_date >= DATE('now', '-30 days')
+      
+      UNION ALL
+      
+      SELECT 
+        'Booking Confirmed' as stage,
+        COUNT(*) as count,
+        4 as step_order
+      FROM bookings
+      WHERE booking_status = 'Confirmed'
+        AND booking_date >= DATE('now', '-30 days')
+      
+      ORDER BY step_order
+    `);
+
+    res.json({
+      funnelData: (funnelData as any).rows || []
+    });
+  } catch (error) {
+    console.error('getBookingConversionFunnel error:', error);
+    res.status(500).json({ error: 'Failed to fetch booking conversion funnel' });
+  }
+};
+
+// Get real-time booking metrics for live dashboard
+export const getLiveBookingMetrics = async (req: Request, res: Response) => {
+  try {
+    // Get metrics for different time periods
+    const lastHour = await db.execute(sql`
+      SELECT 
+        COUNT(*) as total_bookings,
+        COUNT(CASE WHEN booking_status = 'Confirmed' THEN 1 END) as confirmed,
+        COUNT(CASE WHEN booking_status = 'Waitlisted' THEN 1 END) as waitlisted,
+        SUM(total_amount) as revenue
+      FROM bookings 
+      WHERE booking_date >= datetime('now', '-1 hour')
+    `);
+
+    const today = await db.execute(sql`
+      SELECT 
+        COUNT(*) as total_bookings,
+        COUNT(CASE WHEN booking_status = 'Confirmed' THEN 1 END) as confirmed,
+        COUNT(CASE WHEN booking_status = 'Waitlisted' THEN 1 END) as waitlisted,
+        COUNT(CASE WHEN booking_status = 'RAC' THEN 1 END) as rac,
+        COUNT(CASE WHEN booking_status = 'Cancelled' THEN 1 END) as cancelled,
+        SUM(total_amount) as revenue,
+        AVG(total_amount) as avg_booking_value
+      FROM bookings 
+      WHERE DATE(booking_date) = CURRENT_DATE
+    `);
+
+    const thisWeek = await db.execute(sql`
+      SELECT 
+        COUNT(*) as total_bookings,
+        SUM(total_amount) as revenue
+      FROM bookings 
+      WHERE booking_date >= DATE('now', '-7 days')
+    `);
+
+    // Get confirmation rate
+    const confirmationRate = await db.execute(sql`
+      SELECT 
+        ROUND(
+          (COUNT(CASE WHEN booking_status = 'Confirmed' THEN 1 END) * 100.0 / COUNT(*)), 2
+        ) as rate
+      FROM bookings 
+      WHERE booking_date >= DATE('now', '-30 days')
+    `);
+
+    res.json({
+      lastHour: (lastHour as any).rows[0] || {},
+      today: (today as any).rows[0] || {},
+      thisWeek: (thisWeek as any).rows[0] || {},
+      confirmationRate: Number((confirmationRate as any).rows[0]?.rate || 0),
+      timestamp: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('getLiveBookingMetrics error:', error);
+    res.status(500).json({ error: 'Failed to fetch live booking metrics' });
   }
 };

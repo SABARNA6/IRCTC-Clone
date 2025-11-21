@@ -96,6 +96,187 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ========================
+  // PAYMENT PROCESSING ENDPOINTS
+  // ========================
+  
+  // Payment confirmation webhook (called by payment gateways)
+  app.post('/api/webhooks/payment', async (req, res) => {
+    try {
+      const { PaymentService } = await import('./services/paymentService');
+      
+      // Extract payment data from webhook payload
+      const {
+        transaction_id: transactionID,
+        booking_id: bookingID,
+        amount,
+        status,
+        gateway_transaction_id: gatewayTransactionID,
+        gateway_name: paymentGateway
+      } = req.body;
+      
+      if (!transactionID || !bookingID || !amount || !status) {
+        return res.status(400).json({
+          error: 'Missing required payment data',
+          required: ['transaction_id', 'booking_id', 'amount', 'status']
+        });
+      }
+      
+      // Map gateway status to our enum
+      const paymentStatus = status.toLowerCase() === 'success' ? 'Success' : 
+                           status.toLowerCase() === 'failed' ? 'Failed' : 'Pending';
+      
+      // Process payment and trigger email
+      const result = await PaymentService.processPaymentConfirmation({
+        transactionID,
+        bookingID: Number(bookingID),
+        amount: Number(amount),
+        paymentGateway,
+        gatewayTransactionID,
+        paymentStatus
+      });
+      
+      if (result.success) {
+        console.log(`💳✅ Payment webhook processed: ${transactionID} - ${paymentStatus}`);
+        res.json({
+          success: true,
+          message: result.message,
+          emailSent: result.emailSent,
+          transactionID,
+          status: paymentStatus
+        });
+      } else {
+        console.error(`💳❌ Payment webhook failed: ${result.message}`);
+        res.status(500).json({
+          success: false,
+          error: result.message
+        });
+      }
+    } catch (error) {
+      console.error('💳❌ Payment webhook error:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Payment processing failed',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+  
+  // Manual payment confirmation (for testing/admin)
+  app.post('/api/payments/confirm', authenticate, async (req, res) => {
+    try {
+      const { PaymentService } = await import('./services/paymentService');
+      
+      const {
+        transactionID,
+        bookingID,
+        amount,
+        paymentStatus = 'Success',
+        paymentGateway = 'Manual'
+      } = req.body;
+      
+      if (!transactionID || !bookingID || !amount) {
+        return res.status(400).json({
+          error: 'Missing required fields: transactionID, bookingID, amount'
+        });
+      }
+      
+      const result = await PaymentService.processPaymentConfirmation({
+        transactionID,
+        bookingID: Number(bookingID),
+        amount: Number(amount),
+        paymentGateway,
+        gatewayTransactionID: transactionID,
+        paymentStatus
+      });
+      
+      if (result.success) {
+        res.json({
+          success: true,
+          message: result.message,
+          emailSent: result.emailSent
+        });
+      } else {
+        res.status(500).json({
+          success: false,
+          error: result.message
+        });
+      }
+    } catch (error) {
+      console.error('💳❌ Manual payment confirmation error:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Payment confirmation failed'
+      });
+    }
+  });
+  
+  // Get payment status
+  app.get('/api/payments/status/:bookingId', authenticate, async (req, res) => {
+    try {
+      const { PaymentService } = await import('./services/paymentService');
+      const { bookingId } = req.params;
+      
+      const paymentStatus = await PaymentService.getPaymentStatus(Number(bookingId));
+      
+      if (paymentStatus) {
+        res.json({
+          success: true,
+          payment: paymentStatus
+        });
+      } else {
+        res.status(404).json({
+          success: false,
+          error: 'Payment record not found'
+        });
+      }
+    } catch (error) {
+      console.error('Error fetching payment status:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Failed to fetch payment status'
+      });
+    }
+  });
+  
+  // Process refund
+  app.post('/api/payments/refund', authenticate, async (req, res) => {
+    try {
+      const { PaymentService } = await import('./services/paymentService');
+      const { bookingID, refundAmount, refundReason = 'User requested cancellation' } = req.body;
+      
+      if (!bookingID || !refundAmount) {
+        return res.status(400).json({
+          error: 'Missing required fields: bookingID, refundAmount'
+        });
+      }
+      
+      const result = await PaymentService.processRefund(
+        Number(bookingID),
+        Number(refundAmount),
+        refundReason
+      );
+      
+      if (result.success) {
+        res.json({
+          success: true,
+          message: result.message
+        });
+      } else {
+        res.status(500).json({
+          success: false,
+          error: result.message
+        });
+      }
+    } catch (error) {
+      console.error('💰❌ Refund processing error:', error);
+      res.status(500).json({
+        success: false,
+        error: 'Refund processing failed'
+      });
+    }
+  });
+  
   // Email configuration endpoints
   app.get('/api/email/status', async (req, res) => {
     try {
@@ -429,6 +610,54 @@ app.get('/api/trains/:trainId/card', async (req, res) => {
     } catch (error) {
       console.error('Error fetching train classes:', error);
       res.status(500).json({ error: 'Failed to fetch train classes' });
+    }
+  });
+
+  // Get classes for a specific train (used by TrainCard component)
+  app.get('/api/trains/:id/classes', async (req, res) => {
+    try {
+      const { id } = req.params;
+      console.log(`📋 Getting classes for train ID: ${id}`);
+      
+      const trainClassesList = await db
+        .select({
+          classID: trainClasses.classID,
+          classCode: trainClasses.classCode,
+          className: trainClasses.className,
+          basePrice: sql`CASE 
+            WHEN ${trainClasses.classCode} = '1A' THEN 2500
+            WHEN ${trainClasses.classCode} = '2A' THEN 1800
+            WHEN ${trainClasses.classCode} = '3A' THEN 1200
+            WHEN ${trainClasses.classCode} = 'SL' THEN 400
+            WHEN ${trainClasses.classCode} = '2S' THEN 150
+            WHEN ${trainClasses.classCode} = 'CC' THEN 800
+            WHEN ${trainClasses.classCode} = 'EC' THEN 1200
+            ELSE 300
+          END`.as('basePrice'),
+          isAC: trainClasses.isAC,
+          hasBerth: trainClasses.hasBerth
+        })
+        .from(trainClasses)
+        .innerJoin(trainCoaches, eq(trainCoaches.classID, trainClasses.classID))
+        .where(eq(trainCoaches.trainID, Number(id)));
+      
+      // Remove duplicates manually since groupBy was causing issues
+      const uniqueClasses = trainClassesList.reduce((acc, cls) => {
+        const existing = acc.find(c => c.classID === cls.classID);
+        if (!existing) {
+          acc.push(cls);
+        }
+        return acc;
+      }, []);
+      
+      console.log(`📋 Found ${uniqueClasses.length} classes for train ${id}:`, uniqueClasses);
+      res.json({ classes: uniqueClasses });
+    } catch (error) {
+      console.error('Error fetching train classes:', error);
+      res.status(500).json({ 
+        error: 'Failed to fetch train classes',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      });
     }
   });
 
@@ -1414,7 +1643,180 @@ app.get('/api/trains/:trainId/card', async (req, res) => {
       res.status(500).json({ error: 'Failed to fetch waitlisted passengers' });
     }
   });
+  app.post('/api/email/confirmation', async (req: Request, res: Response) => {
+    try {
+      console.log('📧 Email confirmation request received:', req.body);
+      
+      const { bookingId, userEmail } = req.body;
 
+      if (!bookingId || !userEmail) {
+        console.log('❌ Missing required fields:', { bookingId, userEmail });
+        return res.status(400).json({
+          error: 'Missing required fields: bookingId and userEmail'
+        });
+      }
+
+      console.log(`📧 Fetching booking details for email confirmation: ${bookingId}`);
+
+      // Fetch booking details from database
+      const bookingData = await db
+        .select({
+          // Booking details
+          bookingId: bookings.bookingID,
+          pnrNumber: bookings.pnrNumber,
+          journeyDate: bookings.journeyDate,
+          bookingDate: bookings.bookingDate,
+          totalAmount: bookings.totalAmount,
+          classCode: trainClasses.classCode,
+          
+          // Train details
+          trainId: trains.trainID,
+          trainName: trains.trainName,
+          trainNumber: trains.trainNumber,
+          
+          // Station IDs
+          sourceStationId: bookings.sourceStationID,
+          destinationStationId: bookings.destinationStationID
+        })
+        .from(bookings)
+        .leftJoin(trains, eq(bookings.trainID, trains.trainID))
+        .leftJoin(trainClasses, eq(bookings.classID, trainClasses.classID))
+        .where(eq(bookings.bookingID, Number(bookingId)))
+        .limit(1);
+
+      console.log(`📧 Booking query result:`, bookingData);
+
+      if (!bookingData.length) {
+        return res.status(404).json({
+          error: 'Booking not found'
+        });
+      }
+
+      const booking = bookingData[0];
+      console.log(`📧 Booking details:`, booking);
+
+      // Fetch station names separately
+      const sourceStationData = await db
+        .select({ stationName: stations.stationName })
+        .from(stations)
+        .where(eq(stations.stationID, booking.sourceStationId))
+        .limit(1);
+      
+      const destinationStationData = await db
+        .select({ stationName: stations.stationName })
+        .from(stations)
+        .where(eq(stations.stationID, booking.destinationStationId))
+        .limit(1);
+
+      console.log(`📧 Source station:`, sourceStationData);
+      console.log(`📧 Destination station:`, destinationStationData);
+
+      // Fetch passengers for this booking
+      const passengersData = await db
+        .select({
+          name: passengers.passengerName,
+          age: passengers.age,
+          gender: passengers.gender
+        })
+        .from(passengers)
+        .where(eq(passengers.bookingID, Number(bookingId)));
+
+      console.log(`📧 Passengers data:`, passengersData);
+
+      // Prepare email data in the format expected by EmailService
+      const emailData = {
+        booking: {
+          pnrNumber: booking.pnrNumber,
+          journeyDate: booking.journeyDate,
+          bookingDate: booking.bookingDate,
+          totalAmount: booking.totalAmount,
+          classCode: booking.classCode
+        },
+        train: {
+          trainName: booking.trainName,
+          trainNumber: booking.trainNumber
+        },
+        sourceStation: {
+          stationName: sourceStationData.length > 0 ? sourceStationData[0].stationName : 'Unknown Station'
+        },
+        destinationStation: {
+          stationName: destinationStationData.length > 0 ? destinationStationData[0].stationName : 'Unknown Station'
+        },
+        passengers: passengersData,
+        userEmail: userEmail
+      };
+
+      console.log(`📧 Prepared email data:`, JSON.stringify(emailData, null, 2));
+
+      console.log(`📧 Sending booking confirmation email for PNR: ${booking.pnrNumber}`);
+
+      // Use the project's EmailService to send the confirmation
+      const { EmailService } = await import('./services/emailService');
+      const emailService = new EmailService();
+
+      const sent = await emailService.sendBookingConfirmation(emailData);
+
+      if (sent) {
+        console.log(`✅ Booking confirmation email sent successfully for PNR: ${booking.pnrNumber}`);
+        return res.json({ 
+          success: true, 
+          message: 'Confirmation email sent successfully',
+          pnrNumber: booking.pnrNumber
+        });
+      } else {
+        console.error(`❌ Failed to send confirmation email for PNR: ${booking.pnrNumber}`);
+        return res.status(500).json({ 
+          success: false, 
+          error: 'Failed to send confirmation email' 
+        });
+      }
+    } catch (err: any) {
+      console.error('📧❌ Email confirmation error:', err);
+      console.error('📧❌ Error stack:', err.stack);
+      return res.status(500).json({
+        success: false,
+        error: 'Internal server error while sending confirmation email',
+        details: err?.message || String(err)
+      });
+    }
+  });
+
+
+  app.post('/api/email/cancellation', async (req: Request, res: Response) => {
+    try {
+      const { recipient, bookingDetails, cancellationReason = 'Cancelled by user' } = req.body || {};
+
+      if (!recipient || !bookingDetails) {
+        return res.status(400).json({
+          error: 'Missing required fields: recipient and bookingDetails'
+        });
+      }
+
+      const { EmailService } = await import('./services/emailService');
+      const emailService = new EmailService();
+
+      const payload = {
+        ...bookingDetails,
+        userEmail: recipient,
+        cancellationReason
+      };
+
+      const sent = await emailService.sendCancellationEmail(payload);
+
+      if (sent) {
+        return res.json({ success: true, message: 'Cancellation email queued/sent' });
+      } else {
+        return res.status(500).json({ success: false, error: 'Failed to send cancellation email' });
+      }
+    } catch (err: any) {
+      console.error('Email cancellation error:', err);
+      return res.status(500).json({
+        success: false,
+        error: 'Internal server error',
+        details: err?.message || String(err)
+      });
+    }
+  });
   const httpServer = createServer(app);
   return httpServer;
 }

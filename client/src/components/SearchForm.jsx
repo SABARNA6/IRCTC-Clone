@@ -20,16 +20,70 @@ const SearchForm = () => {
     availableBerth: false
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!searchData.from || !searchData.to || !searchData.date) {
       alert('Please fill all required fields');
       return;
     }
     
-    // Store search data in sessionStorage
-    sessionStorage.setItem('searchData', JSON.stringify(searchData));
-    setLocation('/search');
+    try {
+      // Resolve station IDs before storing search data
+      const stationsRes = await fetch('/api/stations');
+      let searchDataWithIds = { ...searchData };
+      
+      if (stationsRes.ok) {
+        const { stations: allStations } = await stationsRes.json();
+        const normalize = (s = '') => String(s || '').toLowerCase().trim().replace(/\b(jn|junction)\b/g, '').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+        
+        // Find source station
+        const sourceStation = allStations.find(s => {
+          const normalizedName = normalize(s.stationName || '');
+          const normalizedFrom = normalize(searchData.from);
+          return normalizedName === normalizedFrom || 
+                 normalizedName.includes(normalizedFrom) ||
+                 (s.stationCode && String(s.stationCode).toLowerCase() === normalizedFrom.toLowerCase());
+        });
+        
+        // Find destination station
+        const destStation = allStations.find(s => {
+          const normalizedName = normalize(s.stationName || '');
+          const normalizedTo = normalize(searchData.to);
+          return normalizedName === normalizedTo || 
+                 normalizedName.includes(normalizedTo) ||
+                 (s.stationCode && String(s.stationCode).toLowerCase() === normalizedTo.toLowerCase());
+        });
+        
+        if (sourceStation) {
+          searchDataWithIds.source_station_id = sourceStation.stationID;
+          searchDataWithIds.sourceStationID = sourceStation.stationID;
+        }
+        
+        if (destStation) {
+          searchDataWithIds.destination_station_id = destStation.stationID;
+          searchDataWithIds.destinationStationID = destStation.stationID;
+        }
+        
+        console.log('🔍 Station resolution:', {
+          from: searchData.from,
+          to: searchData.to,
+          sourceStation: sourceStation?.stationName,
+          destStation: destStation?.stationName,
+          source_station_id: sourceStation?.stationID,
+          destination_station_id: destStation?.stationID
+        });
+      }
+      
+      // Store search data with station IDs in sessionStorage
+      sessionStorage.setItem('searchData', JSON.stringify(searchDataWithIds));
+      console.log('💾 Stored search data:', searchDataWithIds);
+      setLocation('/search');
+    } catch (error) {
+      console.error('❌ Error resolving station IDs:', error);
+      // Fallback: store without IDs and let SearchResults handle resolution
+      sessionStorage.setItem('searchData', JSON.stringify(searchData));
+      setLocation('/search');
+    }
   };
 
   const getTomorrowDate = () => {

@@ -3,6 +3,7 @@ import { authenticate, isAdmin } from '../middleware/auth';
 import { validate, registerSchema, loginSchema, trainCreateSchema, trainUpdateSchema, stationCreateSchema, stationUpdateSchema, bookingCreateSchema, paymentCreateSchema } from '../validators';
 import * as adminController from '../controllers/adminController';
 import * as authController from '../controllers/authController';
+import { BookingController } from '../controllers/bookingController';
 
 const router = express.Router();
 
@@ -32,12 +33,21 @@ router.post('/admin/login', adminController.adminLogin);
 // router.delete('/stations/:id', authenticate, isAdmin, stationController.delete);
 
 // ============ BOOKING ROUTES ============
-// TODO: Implement booking controller
-// router.get('/bookings', authenticate, isAdmin, bookingController.getAll);
-// router.get('/bookings/my', authenticate, bookingController.getUserBookings);
-// router.get('/bookings/:id', authenticate, bookingController.getById);
-// router.post('/bookings', authenticate, validate(bookingCreateSchema), bookingController.create);
-// router.post('/bookings/:id/cancel', authenticate, bookingController.cancel);
+router.get('/bookings/pnr/:pnr', BookingController.getBookingByPNR);
+router.get('/bookings/user/:userId', authenticate, BookingController.getUserBookings);
+router.get('/bookings/:id', authenticate, BookingController.getBookingDetails);
+router.post('/bookings', authenticate, validate(bookingCreateSchema), BookingController.createBooking);
+router.put('/bookings/:id/cancel', authenticate, BookingController.cancelBooking);
+router.put('/bookings/:id/status', authenticate, BookingController.updateBookingStatus);
+
+// ============ PAYMENT PROCESSING ROUTES ============
+router.post('/bookings/:bookingId/process-payment', authenticate, BookingController.processPayment);
+
+// ============ EMAIL NOTIFICATION ROUTES ============
+router.post('/bookings/pnr/:pnr/send-details', BookingController.sendBookingDetailsByEmail);
+router.post('/bookings/:id/send-reminder', authenticate, BookingController.sendJourneyReminder);
+router.post('/bookings/pnr/:pnr/test-email', BookingController.testBookingEmail);
+router.get('/email-service/status', BookingController.getEmailServiceStatus);
 
 // ============ USER ROUTES ============
 // TODO: Implement user controller
@@ -84,6 +94,9 @@ router.get('/admin/seat-conversion-queue', adminController.adminAuth, adminContr
 router.get('/admin/bookings', adminController.adminAuth, adminController.getBookings);
 router.get('/admin/train-seats', adminController.adminAuth, adminController.getTrainSeats);
 router.get('/admin/realtime-stats', adminController.adminAuth, adminController.getRealtimeStats);
+router.get('/admin/booking-status-distribution', adminController.adminAuth, adminController.getBookingStatusDistribution);
+router.get('/admin/booking-conversion-funnel', adminController.adminAuth, adminController.getBookingConversionFunnel);
+router.get('/admin/live-booking-metrics', adminController.adminAuth, adminController.getLiveBookingMetrics);
 
 // ============ PUBLIC TRAIN ROUTES ============
 router.get('/trains/:id/classes', adminController.getTrainClasses);

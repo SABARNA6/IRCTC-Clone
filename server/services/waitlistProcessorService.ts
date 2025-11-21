@@ -1,6 +1,6 @@
 import { eq, and, lt, desc, asc } from 'drizzle-orm';
 import { db } from '../db';
-import { passengers, trainSeats, trainCoaches, bookings, trains } from '../../shared/schema';
+import { passengers, trainSeats, trainCoaches, bookings, trains, users, stations, trainClasses } from '../../shared/schema';
 import { EmailService } from './emailService';
 import { SeatAllocationService } from './seatAllocationService';
 
@@ -326,34 +326,103 @@ export class WaitlistProcessorService {
    */
   private static async sendConfirmationEmail(passenger: any, seat: any): Promise<void> {
     try {
+      console.log(`📧 Sending waitlist confirmation email for passenger ${passenger.passengerName} (PNR: ${passenger.pnrNumber})`);
+      
       const emailService = new EmailService();
       
-      // Get user email from booking
-      const booking = await db
+      // Get comprehensive booking and user details
+      const bookingWithUser = await db
         .select({
           userID: bookings.userID,
           pnrNumber: bookings.pnrNumber,
-          journeyDate: bookings.journeyDate
+          journeyDate: bookings.journeyDate,
+          trainID: bookings.trainID,
+          classID: bookings.classID,
+          sourceStationID: bookings.sourceStationID,
+          destinationStationID: bookings.destinationStationID,
+          totalAmount: bookings.totalAmount,
+          userEmail: users.email,
+          userName: users.username
         })
         .from(bookings)
+        .leftJoin(users, eq(bookings.userID, users.userID))
         .where(eq(bookings.bookingID, passenger.bookingID))
         .limit(1);
 
-      if (booking.length > 0) {
-        // Get user details (you might need to join with users table to get email)
-        // For now, using a simple notification format
+      if (bookingWithUser.length > 0) {
+        const bookingInfo = bookingWithUser[0];
+        
+        if (!bookingInfo.userEmail) {
+          console.log('⚠️  No email address found for waitlist confirmation');
+          return;
+        }
+
+        // Get train and station details for comprehensive email
+        const [trainDetails, sourceStation, destinationStation] = await Promise.all([
+          db.select({
+            trainName: trains.trainName,
+            trainNumber: trains.trainNumber,
+          }).from(trains).where(eq(trains.trainID, bookingInfo.trainID)).limit(1),
+          
+          db.select({
+            stationName: stations.stationName,
+            stationCode: stations.stationCode,
+          }).from(stations).where(eq(stations.stationID, bookingInfo.sourceStationID)).limit(1),
+          
+          db.select({
+            stationName: stations.stationName,
+            stationCode: stations.stationCode,
+          }).from(stations).where(eq(stations.stationID, bookingInfo.destinationStationID)).limit(1)
+        ]);
+
         const emailData = {
-          booking: booking[0],
-          passenger: passenger,
-          seat: seat,
-          subject: `Seat Confirmed - PNR ${passenger.pnrNumber}`,
-          message: `Good news! Your waitlisted seat has been confirmed.\n\nPassenger: ${passenger.passengerName}\nSeat: ${seat.seatNumber} (${seat.coachDesignation})\nPNR: ${passenger.pnrNumber}`
+          booking: {
+            pnrNumber: bookingInfo.pnrNumber,
+            journeyDate: bookingInfo.journeyDate,
+            totalAmount: bookingInfo.totalAmount
+          },
+          train: trainDetails[0] || { trainName: 'Unknown', trainNumber: 'N/A' },
+          sourceStation: sourceStation[0] || { stationName: 'Unknown', stationCode: 'N/A' },
+          destinationStation: destinationStation[0] || { stationName: 'Unknown', stationCode: 'N/A' },
+          passenger: {
+            passengerName: passenger.passengerName,
+            age: passenger.age,
+            gender: passenger.gender,
+            pnrNumber: passenger.pnrNumber
+          },
+          seat: {
+            seatNumber: seat.seatNumber,
+            coachDesignation: seat.coachDesignation,
+            seatType: seat.seatType,
+            isWindowSeat: seat.isWindowSeat
+          },
+          userEmail: bookingInfo.userEmail,
+          message: `Congratulations! Your waitlisted seat has been confirmed. Passenger ${passenger.passengerName} has been allocated seat ${seat.seatNumber} in coach ${seat.coachDesignation} for PNR ${passenger.pnrNumber}.`
         };
 
+        console.log('📧 Sending waitlist confirmation to:', bookingInfo.userEmail);
         await emailService.sendWaitlistConfirmation(emailData);
+        console.log('✅ Waitlist confirmation email sent successfully');
+        
+        // Also send status update email
+        await emailService.sendStatusUpdate({
+          booking: emailData.booking,
+          train: emailData.train,
+          sourceStation: emailData.sourceStation,
+          destinationStation: emailData.destinationStation,
+          passengers: [{
+            name: passenger.passengerName,
+            age: passenger.age,
+            gender: passenger.gender
+          }],
+          userEmail: bookingInfo.userEmail
+        }, 'Confirmed');
+        
+      } else {
+        console.log('⚠️  Booking not found for waitlist confirmation email');
       }
     } catch (error) {
-      console.error('❌ Failed to send confirmation email:', error);
+      console.error('❌ Failed to send waitlist confirmation email:', error);
     }
   }
 

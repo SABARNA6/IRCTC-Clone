@@ -9,7 +9,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { adminApi } from '@/services/adminApi';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, PieChart, Pie, Cell } from 'recharts';
+import { 
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, 
+  PieChart, Pie, Cell,
+  ResponsiveContainer
+} from 'recharts';
 import { 
   BarChart3, 
   Train, 
@@ -19,23 +23,33 @@ import {
   FileText, 
   Users, 
   List,
-  LogOut
+  LogOut,
+  TrendingUp,
+  Clock,
+  DollarSign,
+  CheckCircle
 } from 'lucide-react';
 
 const AdminDashboard = () => {
   const [, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [dashboardStats, setDashboardStats] = useState(null);
-  const [trains, setTrains] = useState([]);
-  const [stations, setStations] = useState([]);
-  const [coaches, setCoaches] = useState([]);
-  const [seats, setSeats] = useState([]);
-  const [bookingStats, setBookingStats] = useState(null);
-  const [bookingsData, setBookingsData] = useState([]);
-  const [users, setUsers] = useState([]);
-  const [payments, setPayments] = useState([]);
-  const [conversionQueue, setConversionQueue] = useState([]);
+  const [dashboardStats, setDashboardStats] = useState<any>(null);
+  const [trains, setTrains] = useState<any[]>([]);
+  const [stations, setStations] = useState<any[]>([]);
+  const [coaches, setCoaches] = useState<any[]>([]);
+  const [seats, setSeats] = useState<any[]>([]);
+  const [bookingStats, setBookingStats] = useState<any>(null);
+  const [bookingsData, setBookingsData] = useState<any[]>([]);
+  const [users, setUsers] = useState<any[]>([]);
+  const [payments, setPayments] = useState<any[]>([]);
+  const [conversionQueue, setConversionQueue] = useState<any[]>([]);
+  
+  // New chart data states
+  const [statusDistribution, setStatusDistribution] = useState<any>(null);
+  const [liveMetrics, setLiveMetrics] = useState<any>(null);
+  
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Check authentication on mount
   useEffect(() => {
@@ -61,6 +75,7 @@ const AdminDashboard = () => {
 
   const loadData = async () => {
     try {
+      setError(null);
       const [
         stats,
         trainsData,
@@ -71,7 +86,9 @@ const AdminDashboard = () => {
         bookingsResponse,
         usersData,
         paymentsData,
-        queueData
+        queueData,
+        statusDistData,
+        liveData
       ] = await Promise.all([
         adminApi.getDashboardStats(),
         adminApi.getTrains(),
@@ -82,7 +99,9 @@ const AdminDashboard = () => {
         adminApi.getBookings(),
         adminApi.getUsers(),
         adminApi.getPayments(),
-        adminApi.getSeatConversionQueue()
+        adminApi.getSeatConversionQueue(),
+        adminApi.getBookingStatusDistribution(),
+        adminApi.getLiveBookingMetrics()
       ]);
 
       setDashboardStats(stats);
@@ -95,107 +114,247 @@ const AdminDashboard = () => {
       setUsers(usersData.users || []);
       setPayments(paymentsData.payments || []);
       setConversionQueue(queueData.queue || []);
+      setStatusDistribution(statusDistData);
+      setLiveMetrics(liveData);
     } catch (error) {
       console.error('Failed to load admin data:', error);
+      setError('Failed to load dashboard data. Please try refreshing the page.');
     } finally {
       setLoading(false);
     }
   };
 
   const renderDashboard = () => (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-      <Card className="border-irctc-blue-200 shadow-md hover:shadow-lg transition-shadow">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium text-irctc-blue-700">Total Trains</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold text-irctc-blue-900">{dashboardStats?.activeTrains || 0}</div>
-        </CardContent>
-      </Card>
-      <Card className="border-irctc-orange-200 shadow-md hover:shadow-lg transition-shadow">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium text-irctc-orange-700">Today's Bookings</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold text-irctc-orange-900">{dashboardStats?.bookingsToday || 0}</div>
-        </CardContent>
-      </Card>
-      <Card className="border-irctc-blue-200 shadow-md hover:shadow-lg transition-shadow">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium text-irctc-blue-700">Revenue Today</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold text-irctc-blue-900">₹{dashboardStats?.revenueToday || 0}</div>
-        </CardContent>
-      </Card>
-      <Card className="border-irctc-orange-200 shadow-md hover:shadow-lg transition-shadow">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium text-irctc-orange-700">Total Users</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold text-irctc-orange-900">{dashboardStats?.totalUsers || 0}</div>
-        </CardContent>
-      </Card>
+    <div className="space-y-6">
+      {/* Live Metrics Cards */}
+      {liveMetrics && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card className="border-green-200 shadow-md hover:shadow-lg transition-shadow">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-green-700">Today's Bookings</CardTitle>
+              <CheckCircle className="h-4 w-4 text-green-600" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-green-900">
+                {liveMetrics.today?.total_bookings || 0}
+              </div>
+              <p className="text-xs text-green-600">
+                ₹{(liveMetrics.today?.revenue || 0).toLocaleString()} revenue
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-blue-200 shadow-md hover:shadow-lg transition-shadow">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-blue-700">Confirmation Rate</CardTitle>
+              <TrendingUp className="h-4 w-4 text-blue-600" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-blue-900">
+                {liveMetrics.confirmationRate || 0}%
+              </div>
+              <p className="text-xs text-blue-600">
+                Last 30 days
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-orange-200 shadow-md hover:shadow-lg transition-shadow">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-orange-700">This Week</CardTitle>
+              <DollarSign className="h-4 w-4 text-orange-600" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-orange-900">
+                ₹{(liveMetrics.thisWeek?.revenue || 0).toLocaleString()}
+              </div>
+              <p className="text-xs text-orange-600">
+                {liveMetrics.thisWeek?.total_bookings || 0} bookings
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-purple-200 shadow-md hover:shadow-lg transition-shadow">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium text-purple-700">Last Hour</CardTitle>
+              <Clock className="h-4 w-4 text-purple-600" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-purple-900">
+                {liveMetrics.lastHour?.total_bookings || 0}
+              </div>
+              <p className="text-xs text-purple-600">
+                Real-time activity
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+      
+      {/* Legacy Stats Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="border-irctc-blue-200 shadow-md hover:shadow-lg transition-shadow">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-irctc-blue-700">Total Trains</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-irctc-blue-900">
+              {dashboardStats ? (dashboardStats.activeTrains || 0) : '...'}
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-irctc-orange-200 shadow-md hover:shadow-lg transition-shadow">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-irctc-orange-700">Revenue Today</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-irctc-orange-900">
+              {dashboardStats ? `₹${dashboardStats.revenueToday || 0}` : '...'}
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-irctc-blue-200 shadow-md hover:shadow-lg transition-shadow">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-irctc-blue-700">Total Users</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-irctc-blue-900">
+              {dashboardStats ? (dashboardStats.totalUsers || 0) : '...'}
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-irctc-orange-200 shadow-md hover:shadow-lg transition-shadow">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-irctc-orange-700">Avg. Booking</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-irctc-orange-900">
+              ₹{liveMetrics?.today?.avg_booking_value ? Math.round(liveMetrics.today.avg_booking_value) : 0}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 
   const renderBookingStats = () => {
-    if (!bookingStats) return null;
+    if (!statusDistribution) return null;
 
-    const data = bookingStats.statusBreakdown.map(item => ({
-      name: item.booking_status,
-      value: item.count
-    }));
+    const COLORS = ['hsl(142, 71%, 45%)', 'hsl(48, 96%, 53%)', 'hsl(25, 95%, 53%)', 'hsl(0, 84%, 60%)'];
 
-    const COLORS = ['hsl(214, 90%, 45%)', 'hsl(22, 98%, 50%)', 'hsl(214, 100%, 70%)', 'hsl(14, 100%, 70%)'];
+    // Prepare data for charts
+    const statusData = statusDistribution.statusDistribution?.map(item => ({
+      name: item.status,
+      value: item.count,
+      percentage: item.percentage
+    })) || [];
+
+    const classData = statusDistribution.classDistribution?.map(item => ({
+      name: item.class_code,
+      bookings: item.bookings,
+      revenue: item.revenue
+    })) || [];
 
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Main Status Distribution - Donut Chart */}
         <Card className="border-irctc-blue-100 shadow-md">
           <CardHeader className="border-b border-irctc-blue-100">
-            <CardTitle className="text-irctc-blue-900">Booking Status Distribution</CardTitle>
+            <CardTitle className="text-irctc-blue-900 flex items-center gap-2">
+              <BarChart3 className="h-5 w-5" />
+              Booking Status Distribution
+            </CardTitle>
           </CardHeader>
-          <CardContent>
-            <PieChart width={400} height={300}>
-              <Pie
-                data={data}
-                cx={200}
-                cy={150}
-                labelLine={false}
-                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                outerRadius={80}
-                fill="#8884d8"
-                dataKey="value"
-              >
-                {data.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                ))}
-              </Pie>
-              <Tooltip />
-            </PieChart>
+          <CardContent className="p-6">
+            <ResponsiveContainer width="100%" height={300}>
+              <PieChart>
+                <Pie
+                  data={statusData}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={false}
+                  label={({ name, percentage }) => `${name} (${percentage}%)`}
+                  outerRadius={80}
+                  fill="#8884d8"
+                  dataKey="value"
+                  innerRadius={40}
+                >
+                  {statusData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value) => [value, 'Bookings']} />
+              </PieChart>
+            </ResponsiveContainer>
           </CardContent>
         </Card>
+
+        {/* Class-wise Bookings - Bar Chart */}
         <Card className="border-irctc-blue-100 shadow-md">
           <CardHeader className="border-b border-irctc-blue-100">
-            <CardTitle className="text-irctc-blue-900">Booking Summary</CardTitle>
+            <CardTitle className="text-irctc-blue-900 flex items-center gap-2">
+              <Train className="h-5 w-5" />
+              Class-wise Bookings
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-6">
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={classData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="name" />
+                <YAxis />
+                <Tooltip />
+                <Bar dataKey="bookings" fill="#3b82f6" name="Bookings" />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  };
+
+  // Status Comparison Cards
+  const renderStatusCards = () => {
+    if (!statusDistribution?.statusDistribution) return null;
+
+    const statusCards = statusDistribution.statusDistribution.map((status, index) => {
+      const colors = [
+        { bg: 'bg-green-100', text: 'text-green-800', border: 'border-green-200' },
+        { bg: 'bg-blue-100', text: 'text-blue-800', border: 'border-blue-200' },
+        { bg: 'bg-yellow-100', text: 'text-yellow-800', border: 'border-yellow-200' },
+        { bg: 'bg-red-100', text: 'text-red-800', border: 'border-red-200' }
+      ];
+      
+      const color = colors[index % colors.length];
+      
+      return (
+        <Card key={status.status} className={`${color.border} shadow-md hover:shadow-lg transition-shadow`}>
+          <CardHeader className="pb-2">
+            <CardTitle className={`text-sm font-medium ${color.text}`}>
+              {status.status} Bookings
+            </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-2">
-              <div className="flex justify-between">
-                <span>Total Bookings:</span>
-                <span className="font-bold text-irctc-blue-900">{bookingStats.totalBookings}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Successful:</span>
-                <span className="font-bold text-green-600">{bookingStats.successfulBookings}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Failed:</span>
-                <span className="font-bold text-red-600">{bookingStats.failedBookings}</span>
-              </div>
+            <div className={`text-2xl font-bold ${color.text}`}>
+              {status.count}
+            </div>
+            <p className={`text-sm ${color.text} opacity-75`}>
+              {status.percentage}% of total
+            </p>
+            <div className={`w-full ${color.bg} rounded-full h-2 mt-2`}>
+              <div 
+                className={`${color.bg.replace('100', '500')} h-2 rounded-full`}
+                style={{ width: `${status.percentage}%` }}
+              ></div>
             </div>
           </CardContent>
         </Card>
+      );
+    });
+
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        {statusCards}
       </div>
     );
   };
@@ -387,13 +546,38 @@ const AdminDashboard = () => {
   );
 
   if (loading) {
-    return <div className="flex justify-center items-center h-64">Loading...</div>;
+    return (
+      <div className="flex justify-center items-center min-h-screen bg-gray-100">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-irctc-blue-600 mx-auto mb-4"></div>
+          <p className="text-irctc-blue-600 font-medium">Loading Admin Dashboard...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex justify-center items-center min-h-screen bg-gray-100">
+        <div className="text-center max-w-md mx-auto p-6">
+          <div className="text-red-500 text-6xl mb-4">⚠️</div>
+          <h2 className="text-2xl font-bold text-gray-800 mb-2">Dashboard Error</h2>
+          <p className="text-gray-600 mb-4">{error}</p>
+          <button 
+            onClick={() => window.location.reload()} 
+            className="bg-irctc-blue-600 text-white px-4 py-2 rounded-lg hover:bg-irctc-blue-700 transition-colors"
+          >
+            Refresh Page
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="flex h-screen bg-gray-100">
+    <div className="flex min-h-screen bg-gray-50">
       {/* Sidebar */}
-      <div className="w-64 bg-irctc-blue-900 shadow-lg flex flex-col">
+      <div className="w-64 bg-irctc-blue-900 shadow-lg flex flex-col min-h-screen lg:relative lg:translate-x-0">
         {/* Header */}
         <div className="p-6 border-b border-irctc-blue-800">
           <h1 className="text-xl font-bold text-white">Admin Dashboard</h1>
@@ -412,7 +596,7 @@ const AdminDashboard = () => {
             { id: 'seats', label: 'Seats', icon: Armchair },
             { id: 'bookings', label: 'Bookings', icon: FileText },
             { id: 'users', label: 'Users', icon: Users },
-            { id: 'queue', label: 'Queue', icon: List }
+          
           ].map((item) => {
             const IconComponent = item.icon;
             return (
@@ -445,20 +629,51 @@ const AdminDashboard = () => {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-auto">
+      <div className="flex-1 overflow-auto w-full">
         {/* Top Bar */}
-        <div className="bg-white shadow-sm border-b p-6">
-          <h2 className="text-2xl font-bold text-gray-900 capitalize">
+        <div className="bg-white shadow-sm border-b p-4 lg:p-6">
+          <h2 className="text-xl lg:text-2xl font-bold text-gray-900 capitalize">
             {activeTab === 'dashboard' ? 'Dashboard Overview' : `${activeTab} Management`}
           </h2>
         </div>
         
         {/* Content Area */}
-        <div className="p-6">
+        <div className="p-4 lg:p-6 max-w-full">
           {activeTab === 'dashboard' && (
             <div className="space-y-6">
+              {/* Dashboard Overview */}
               {renderDashboard()}
-              {renderBookingStats()}
+              
+              {/* Status Cards */}
+              {renderStatusCards()}
+              
+              {/* Main Charts */}
+              <div className="space-y-6">
+                {renderBookingStats()}
+                
+                {/* Live Update Indicator */}
+                <Card className="border-gray-200 shadow-sm">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm text-gray-600 flex items-center gap-2">
+                      <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                      Live Dashboard
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-xs text-gray-500">
+                      Last updated: {liveMetrics?.timestamp ? new Date(liveMetrics.timestamp).toLocaleTimeString() : 'Never'}
+                    </p>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={loadData}
+                      className="mt-2 w-full"
+                    >
+                      Refresh Data
+                    </Button>
+                  </CardContent>
+                </Card>
+              </div>
             </div>
           )}
 

@@ -1,0 +1,138 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: trainticket-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: trainticket
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-trainticket_secure_2024}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    networks:
+      - trainticket-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d trainticket"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # TrainTicketConnect Application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: trainticket-app
+    restart: unless-stopped
+    environment:
+      # Database Configuration
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD:-trainticket_secure_2024}@postgres:5432/trainticket
+      
+      # Application Configuration
+      NODE_ENV: production
+      PORT: 3000
+      
+      # JWT Configuration
+      JWT_SECRET: ${JWT_SECRET:-your-super-secure-jwt-secret-key-2024}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
+      
+      # Email Configuration (Gmail SMTP)
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: 465
+      SMTP_SECURE: true
+      SMTP_USER: ${SMTP_USER:-your-gmail@gmail.com}
+      SMTP_PASS: ${SMTP_PASS:-your-app-password}
+      
+      # Logging
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FILE: /app/logs/app.log
+      
+      # Security
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173,http://localhost:3000}
+      RATE_LIMIT_WINDOW: ${RATE_LIMIT_WINDOW:-15}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-100}
+      
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - app_logs:/app/logs
+      - ./uploads:/app/uploads:rw
+    networks:
+      - trainticket-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Nginx Reverse Proxy (Production)
+  nginx:
+    image: nginx:alpine
+    container_name: trainticket-nginx
+    restart: unless-stopped
+    ports:
+      - "${NGINX_HTTP_PORT:-80}:80"
+      - "${NGINX_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/ssl:/etc/nginx/ssl:ro
+      - nginx_logs:/var/log/nginx
+    networks:
+      - trainticket-network
+    depends_on:
+      - app
+    profiles:
+      - production
+
+  # pgAdmin (Database Management - Development)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: trainticket-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@trainticket.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin123}
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "${PGADMIN_PORT:-8080}:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    networks:
+      - trainticket-network
+    depends_on:
+      - postgres
+    profiles:
+      - development
+
+# Named Volumes for Data Persistence
+volumes:
+  postgres_data:
+    driver: local
+    name: trainticket_postgres_data
+  app_logs:
+    driver: local
+    name: trainticket_app_logs
+  nginx_logs:
+    driver: local
+    name: trainticket_nginx_logs
+  pgadmin_data:
+    driver: local
+    name: trainticket_pgadmin_data
+
+# Custom Network
+networks:
+  trainticket-network:
+    driver: bridge
+    name: trainticket_network

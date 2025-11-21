@@ -9,22 +9,30 @@ const TrainCard = ({ train, searchData }) => {
   const [classes, setClasses] = useState({});
   const [loading, setLoading] = useState(true);
 
+  // Early return if train data is not available
+  if (!train) {
+    return <div className="bg-white border border-gray-200 rounded-xl shadow-md p-6">Loading train data...</div>;
+  }
+
   // Fetch available classes for this train from database
   useEffect(() => {
     const fetchTrainClasses = async () => {
       try {
-        const response = await fetch(`/api/trains/${train.id}/classes`);
+        const trainId = train.trainID || train.id; // Support both trainID and id properties
+        const response = await fetch(`/api/trains/${trainId}/classes`);
         const data = await response.json();
         
-        if (response.ok && data.classes) {
+        if (response.ok && data.classes && Array.isArray(data.classes)) {
           const classSummary = {};
           data.classes.forEach((cls) => {
-            const code = cls.classCode || cls.className?.replace(/\s+/g, '').toUpperCase() || 'GEN';
-            classSummary[code] = {
-              price: cls.basePrice || cls.price || 300,
-              status: 'Available',
-              classId: cls.classID || cls.id
-            };
+            if (cls && cls.classCode) {
+              const code = cls.classCode || cls.className?.replace(/\s+/g, '').toUpperCase() || 'GEN';
+              classSummary[code] = {
+                price: (cls.basePrice != null ? cls.basePrice : (cls.price || 300)),
+                status: 'Available',
+                classId: cls.classID || cls.id
+              };
+            }
           });
           setClasses(classSummary);
         }
@@ -35,10 +43,11 @@ const TrainCard = ({ train, searchData }) => {
       }
     };
 
-    if (train.id) {
+    const trainId = train.trainID || train.id; // Support both trainID and id properties
+    if (trainId) {
       fetchTrainClasses();
     }
-  }, [train.id]);
+  }, [train.trainID, train.id]);
 
   const handleClassSelect = (classCode, classData) => {
     setSelectedClass({ code: classCode, ...classData });
@@ -93,9 +102,9 @@ const TrainCard = ({ train, searchData }) => {
           <div className="flex-1">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-3">
-                <h3 className="text-xl font-bold text-gray-800">{train.name}</h3>
+                <h3 className="text-xl font-bold text-gray-800">{train.trainName || train.name}</h3>
                 <span className="text-sm bg-blue-100 text-blue-800 px-2 py-1 rounded-md font-medium">
-                  #{train.number}
+                  #{train.trainNumber || train.number}
                 </span>
               </div>
               <Badge className="bg-green-100 text-green-800">Runs Daily</Badge>
